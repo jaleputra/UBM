@@ -2312,6 +2312,11 @@ function renderDashboardLogGantt() {
   const badgeTab = document.getElementById('badge-dashboard-log-count');
   if (badgeTab) badgeTab.textContent = runningBadgeCount;
 
+  // Update Card: Kegiatan Hari Ini (sesuai PIC/akun, Admin melihat semuanya)
+  if (typeof updateTodayLogActivitiesCard === 'function') {
+    updateTodayLogActivitiesCard(normalizedLogs);
+  }
+
   const kpiTotal = document.getElementById('kpi-log-gantt-total-count');
   const kpiTotalSub = document.getElementById('kpi-log-gantt-total-sub');
   if (kpiTotal) kpiTotal.textContent = `${normalizedLogs.length} Log`;
@@ -2802,5 +2807,221 @@ function renderDashboardLogGantt() {
   if (window.lucide) lucide.createIcons();
 }
 window.renderDashboardLogGantt = renderDashboardLogGantt;
+
+// =========================================================
+// KEGIATAN HARI INI (CARD & POPUP READ-ONLY SESUAI PIC / ADMIN)
+// =========================================================
+function getLocalTodayYMD() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getTodayLogsForCurrentUser(normalizedSourceLogs = null) {
+  const todayStr = getLocalTodayYMD();
+  const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
+  const roleName = typeof getNormalizedRole === 'function' ? getNormalizedRole(activeUser) : (activeUser?.role || 'Member');
+  const isAdmin = roleName === 'Administrator';
+
+  const uName = (activeUser?.name || '').trim().toLowerCase();
+  const uEmail = (activeUser?.email || '').trim().toLowerCase();
+
+  const rawLogs = normalizedSourceLogs || (Array.isArray(state.activity_logs) ? state.activity_logs : []).map(l => {
+    const start = (l.startDate || l.startTime || todayStr).slice(0, 10);
+    const end = (l.endDate || l.endTime || start).slice(0, 10);
+    const rawStatus = l.status || 'Sedang Berjalan';
+    const isCompleted = rawStatus === 'Selesai' || rawStatus === 'Completed';
+    const isScheduled = rawStatus === 'Terjadwal' || rawStatus === 'Scheduled';
+    const isOverdue = !isCompleted && (rawStatus === 'Overdue' || (end && end < todayStr));
+    return {
+      ...l,
+      startDate: start,
+      endDate: end,
+      projectName: (l.projectName || '').trim() || 'Kegiatan Operasional UBM',
+      category: (l.category || '').trim() || 'Operasional',
+      task: (l.task || '').trim() || 'Kegiatan UBM',
+      pic: (l.pic || '').trim() || 'Tim UBM',
+      status: rawStatus,
+      isCompleted,
+      isScheduled,
+      isOverdue
+    };
+  });
+
+  // Filter kegiatan yang berlangsung pada hari ini (startDate <= todayStr <= endDate)
+  let todayLogs = rawLogs.filter(l => {
+    const s = (l.startDate || '').slice(0, 10);
+    const e = (l.endDate || s).slice(0, 10);
+    if (!s) return false;
+    return s <= todayStr && e >= todayStr;
+  });
+
+  // Filter berdasarkan PIC/akun jika bukan Administrator
+  if (!isAdmin && activeUser) {
+    todayLogs = todayLogs.filter(l => {
+      const picLower = (l.pic || '').trim().toLowerCase();
+      if (!picLower) return false;
+      return (
+        picLower === uName ||
+        picLower === uEmail ||
+        (uName.length > 2 && picLower.includes(uName)) ||
+        (picLower.length > 2 && uName.includes(picLower))
+      );
+    });
+  }
+
+  return { todayLogs, todayStr, isAdmin, activeUser };
+}
+
+function updateTodayLogActivitiesCard(normalizedSourceLogs = null) {
+  const { todayLogs, todayStr, isAdmin } = getTodayLogsForCurrentUser(normalizedSourceLogs);
+  const elCount = document.getElementById('kpi-log-gantt-today-count');
+  const elSub = document.getElementById('kpi-log-gantt-today-sub');
+  const elDate = document.getElementById('kpi-log-gantt-today-date');
+
+  const doneCount = todayLogs.filter(l => l.isCompleted).length;
+  const pendingCount = todayLogs.length - doneCount;
+
+  if (elCount) elCount.textContent = `${todayLogs.length} Kegiatan`;
+  if (elSub) {
+    if (todayLogs.length === 0) {
+      elSub.textContent = isAdmin ? 'Tidak ada jadwal hari ini' : 'Tidak ada tugas Anda hari ini';
+    } else {
+      elSub.textContent = `${doneCount} Selesai • ${pendingCount} Belum`;
+    }
+  }
+  if (elDate) {
+    elDate.textContent = formatGanttDate(todayStr);
+  }
+}
+window.updateTodayLogActivitiesCard = updateTodayLogActivitiesCard;
+
+function openTodayLogActivitiesModal() {
+  const { todayLogs, todayStr, isAdmin, activeUser } = getTodayLogsForCurrentUser();
+  const subtitleEl = document.getElementById('today-logs-modal-subtitle');
+  const bodyEl = document.getElementById('today-logs-modal-body');
+  if (!bodyEl) return;
+
+  const dateObj = new Date(todayStr + 'T00:00:00');
+  const formattedToday = !isNaN(dateObj.getTime())
+    ? dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : todayStr;
+
+  const scopeLabel = isAdmin
+    ? 'Semua PIC (Administrator)'
+    : `PIC: ${activeUser?.name || 'Akun Anda'}`;
+
+  if (subtitleEl) {
+    subtitleEl.textContent = `${formattedToday} • ${scopeLabel}`;
+  }
+
+  const doneCount = todayLogs.filter(l => l.isCompleted).length;
+  const pendingCount = todayLogs.length - doneCount;
+
+  if (todayLogs.length === 0) {
+    bodyEl.innerHTML = `
+      <div style="text-align: center; padding: 40px 20px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 10px;">
+        <i data-lucide="calendar-check" style="width: 44px; height: 44px; color: #94a3b8; margin-bottom: 10px;"></i>
+        <div style="font-size: 14.5px; font-weight: 700; color: #1e293b; margin-bottom: 4px;">Tidak Ada Kegiatan untuk Hari Ini</div>
+        <div style="font-size: 12px; color: #64748b;">
+          ${isAdmin
+            ? 'Belum ada log kegiatan yang dijadwalkan untuk tanggal hari ini.'
+            : `Tidak ada log kegiatan yang ditugaskan kepada <strong>${escapeHtml(activeUser?.name || 'Anda')}</strong> pada tanggal hari ini.`}
+        </div>
+      </div>
+    `;
+  } else {
+    const listItemsHtml = todayLogs.map((log, idx) => {
+      let statusBadge = '';
+      if (log.isCompleted) {
+        statusBadge = `<span class="badge badge-success" style="font-size: 11px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="check-circle-2" style="width: 12px; height: 12px;"></i> Selesai</span>`;
+      } else if (log.isOverdue) {
+        statusBadge = `<span class="badge badge-danger" style="font-size: 11px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 4px; background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;"><i data-lucide="alert-triangle" style="width: 12px; height: 12px;"></i> Overdue</span>`;
+      } else if (log.isScheduled) {
+        statusBadge = `<span class="badge badge-warning" style="font-size: 11px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="calendar" style="width: 12px; height: 12px;"></i> Terjadwal</span>`;
+      } else {
+        statusBadge = `<span class="badge badge-info" style="font-size: 11px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="play-circle" style="width: 12px; height: 12px;"></i> Sedang Berjalan</span>`;
+      }
+
+      const hasReport = Boolean(log.report && (log.report.description || log.report.link));
+      const reportTimeStr = log.report?.updatedAt
+        ? new Date(log.report.updatedAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : '';
+
+      return `
+        <li style="list-style: none; background: #ffffff; border: 1px solid ${log.isCompleted ? '#bbf7d0' : '#e2e8f0'}; border-left: 4px solid ${log.isCompleted ? '#16a34a' : (log.isOverdue ? '#e11d48' : (log.isScheduled ? '#f59e0b' : '#2563eb'))}; border-radius: 8px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.03);">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 220px;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px;">
+                <span style="font-size: 11px; font-weight: 700; color: #64748b;">#${idx + 1}</span>
+                <span class="badge" style="font-size: 10px; padding: 1px 6px; background: #e0e7ff; color: #3730a3; font-weight: 600;">${escapeHtml(log.projectName)}</span>
+                <span class="badge" style="font-size: 10px; padding: 1px 6px; background: #f1f5f9; color: #475569;">${escapeHtml(log.category)}</span>
+              </div>
+              <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; line-height: 1.35;">${escapeHtml(log.task)}</div>
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; font-size: 11.5px; color: #475569;">
+                <span style="display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="user" style="width: 12px; height: 12px; color: #0284c7;"></i> <strong>${escapeHtml(log.pic)}</strong></span>
+                <span style="display: inline-flex; align-items: center; gap: 4px;"><i data-lucide="calendar" style="width: 12px; height: 12px; color: #64748b;"></i> ${formatGanttDate(log.startDate)} &rarr; ${formatGanttDate(log.endDate)}</span>
+              </div>
+            </div>
+            <div style="flex-shrink: 0;">
+              ${statusBadge}
+            </div>
+          </div>
+
+          ${log.isCompleted ? `
+            <div style="margin-top: 10px; padding: 9px 12px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; font-size: 11.5px; color: #166534;">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 700; margin-bottom: ${hasReport ? '4px' : '0'};">
+                <span style="display: inline-flex; align-items: center; gap: 5px;">
+                  <i data-lucide="file-check-2" style="width: 13px; height: 13px; color: #16a34a;"></i>
+                  <span>Informasi Selesai: Kegiatan & laporan telah diselesaikan</span>
+                </span>
+                ${reportTimeStr ? `<span style="font-size: 10.5px; font-weight: 500; color: #15803d;">${reportTimeStr}</span>` : ''}
+              </div>
+              ${log.report?.description ? `<div style="color: #1e293b; line-height: 1.45; white-space: pre-wrap; margin-top: 3px;">${escapeHtml(log.report.description)}</div>` : ''}
+              ${log.report?.link ? `
+                <div style="margin-top: 5px;">
+                  <a href="${escapeAttr(log.report.link.startsWith('http') ? log.report.link : 'https://' + log.report.link)}" target="_blank" rel="noopener noreferrer" style="color: #2563eb; font-weight: 600; text-decoration: underline; display: inline-flex; align-items: center; gap: 4px; font-size: 11px;">
+                    <i data-lucide="external-link" style="width: 11px; height: 11px;"></i>
+                    <span>Buka Bukti / Link Laporan</span>
+                  </a>
+                </div>
+              ` : ''}
+            </div>
+          ` : (hasReport ? `
+            <div style="margin-top: 10px; padding: 8px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 11.5px; color: #334155;">
+              <div style="font-weight: 700; color: #0284c7; margin-bottom: 3px;">Catatan Laporan Sementara:</div>
+              ${log.report?.description ? `<div style="line-height: 1.45; white-space: pre-wrap;">${escapeHtml(log.report.description)}</div>` : ''}
+              ${log.report?.link ? `<div style="margin-top: 4px;"><a href="${escapeAttr(log.report.link.startsWith('http') ? log.report.link : 'https://' + log.report.link)}" target="_blank" rel="noopener noreferrer" style="color: #2563eb; font-size: 11px;">🔗 ${escapeHtml(log.report.link)}</a></div>` : ''}
+            </div>
+          ` : '')}
+        </li>
+      `;
+    }).join('');
+
+    bodyEl.innerHTML = `
+      <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
+        <div style="flex: 1; min-width: 130px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 12px;">
+          <div style="font-size: 10.5px; color: #64748b; font-weight: 600; text-transform: uppercase;">Total Hari Ini</div>
+          <div style="font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 2px;">${todayLogs.length} Kegiatan</div>
+        </div>
+        <div style="flex: 1; min-width: 130px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 8px 12px;">
+          <div style="font-size: 10.5px; color: #15803d; font-weight: 600; text-transform: uppercase;">Sudah Selesai</div>
+          <div style="font-size: 16px; font-weight: 800; color: #16a34a; margin-top: 2px;">${doneCount} Selesai</div>
+        </div>
+        <div style="flex: 1; min-width: 130px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px;">
+          <div style="font-size: 10.5px; color: #b45309; font-weight: 600; text-transform: uppercase;">Harus Diselesaikan</div>
+          <div style="font-size: 16px; font-weight: 800; color: #d97706; margin-top: 2px;">${pendingCount} Belum Selesai</div>
+        </div>
+      </div>
+
+      <ul style="margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px;">
+        ${listItemsHtml}
+      </ul>
+    `;
+  }
+
+  openModal('modal-dashboard-today-logs');
+  if (window.lucide) lucide.createIcons();
+}
+window.openTodayLogActivitiesModal = openTodayLogActivitiesModal;
 
 

@@ -725,7 +725,19 @@
           <!-- TAB CONTENT: LOG (GANTT CHART KEGIATAN) -->
           <div id="dashboard-tab-content-log" style="display: none;">
             <!-- Summary Cards Log Kegiatan -->
-            <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px;">
+            <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 14px; margin-bottom: 20px;">
+              <div class="kpi-card accent-amber" onclick="openTodayLogActivitiesModal()" role="button" title="Klik untuk melihat daftar kegiatan hari ini yang harus diselesaikan" style="cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease;">
+                <div class="kpi-header">
+                  <span class="kpi-title">Kegiatan Hari Ini</span>
+                  <div class="kpi-icon"><i data-lucide="calendar-check"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-log-gantt-today-count">0 Kegiatan</div>
+                <div class="kpi-footer">
+                  <span class="text-amber" id="kpi-log-gantt-today-sub" style="color: #d97706; font-weight: 600;">Klik untuk lihat daftar</span>
+                  <span class="text-muted" id="kpi-log-gantt-today-date">Hari Ini</span>
+                </div>
+              </div>
+
               <div class="kpi-card accent-indigo">
                 <div class="kpi-header">
                   <span class="kpi-title">Total Log Kegiatan</span>
@@ -3937,6 +3949,32 @@
     </div>
   </div>
 
+  <!-- 12B. DASHBOARD TODAY LOG ACTIVITIES MODAL (READ-ONLY) -->
+  <div class="modal-overlay" id="modal-dashboard-today-logs">
+    <div class="modal-container" style="max-width: 720px; width: 92vw;">
+      <div class="modal-header" style="background: linear-gradient(135deg, #0f766e 0%, #0284c7 100%); color: #ffffff;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <div style="width: 34px; height: 34px; border-radius: 8px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center;">
+            <i data-lucide="calendar-check" style="width: 18px; height: 18px; color: #ffffff;"></i>
+          </div>
+          <div>
+            <h3 class="modal-title" style="color: #ffffff; margin: 0; font-size: 15.5px;">Daftar Kegiatan Hari Ini</h3>
+            <div id="today-logs-modal-subtitle" style="font-size: 11.5px; color: rgba(255,255,255,0.88); margin-top: 2px;">Memuat daftar kegiatan...</div>
+          </div>
+        </div>
+        <button class="btn-close" onclick="closeModal('modal-dashboard-today-logs')" style="color: #ffffff; background: rgba(255,255,255,0.18);"><i data-lucide="x"></i></button>
+      </div>
+      <div class="modal-body" id="today-logs-modal-body" style="padding: 18px 20px; max-height: 70vh; overflow-y: auto; background: #f8fafc;">
+        <!-- Populated dynamically via JS (Read-Only List) -->
+      </div>
+      <div class="modal-footer" style="display: flex; justify-content: flex-end; align-items: center;">
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-dashboard-today-logs')">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- 13. ACTIVITY LOG SUMMARY LIST MODAL (POPUP SUMMARY CARD) -->
   <div class="modal-overlay" id="modal-log-summary-list">
     <div class="modal-container" style="max-width: 920px; width: 92vw;">
@@ -4661,7 +4699,7 @@
   <!-- Application Logic Modular Scripts -->
   <script src="js/modules/utils.js?v=20261118_1"></script>
   <script src="js/modules/auth.js?v=20261113_1"></script>
-  <script src="js/modules/dashboard.js?v=20261211_3"></script>
+  <script src="js/modules/dashboard.js?v=20261211_4"></script>
   <script src="js/modules/logs.js?v=20261211_2"></script>
   <script src="js/modules/quotations.js?v=20261116_2"></script>
   <script src="js/modules/orders.js?v=20261112_3"></script>
