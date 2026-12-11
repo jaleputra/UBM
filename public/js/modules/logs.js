@@ -1225,8 +1225,11 @@ async function updateLogStatusDirect(logId, newStatus, selectEl) {
 
     showToast(`Status kegiatan #${logId} berhasil diubah ke "${newStatus}" & disimpan di Supabase`, 'success');
 
-    // Re-render tampilan log & kalender
+    // Re-render tampilan log, kalender & dashboard log gantt
     renderLogsView();
+    if (typeof renderDashboardLogGantt === 'function') {
+      renderDashboardLogGantt();
+    }
     updateSidebarBadges();
 
     // Jika modal summary sedang terbuka, refresh list di dalamnya
@@ -1495,18 +1498,19 @@ function openLogDetailModal(id) {
 
         <div style="border: 1px solid var(--border-color); padding: 12px; border-radius: var(--radius-sm);">
           <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Status Pengerjaan</div>
-          <div style="margin-top: 4px;">
+          <div style="margin-top: 6px;">
             ${(() => {
               const eff = getEffectiveLogStatus(log);
-              if (eff === 'Overdue') {
-                return '<span class="badge badge-danger" style="background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;"><i data-lucide="alert-triangle" style="width: 12px; height: 12px; vertical-align: middle; margin-right: 3px;"></i> Overdue (Lewat Tenggat)</span>';
-              } else if (eff === 'Selesai') {
-                return '<span class="badge badge-success"><i data-lucide="check-circle" style="width: 12px; height: 12px; vertical-align: middle; margin-right: 3px;"></i> Selesai</span>';
-              } else if (eff === 'Sedang Berjalan') {
-                return '<span class="badge badge-info"><i data-lucide="play-circle" style="width: 12px; height: 12px; vertical-align: middle; margin-right: 3px;"></i> Sedang Berjalan</span>';
-              } else {
-                return '<span class="badge badge-warning"><i data-lucide="calendar" style="width: 12px; height: 12px; vertical-align: middle; margin-right: 3px;"></i> Terjadwal</span>';
-              }
+              return `
+                <select id="log-detail-status-select-${escapeAttr(log.id)}" class="form-control form-control-sm"
+                        onchange="handleLogDetailStatusChange('${escapeAttr(log.id)}', this.value)"
+                        style="font-size: 12.5px; font-weight: 700; height: 34px; cursor: pointer;">
+                  <option value="Sedang Berjalan" ${eff === 'Sedang Berjalan' ? 'selected' : ''}>🔵 Sedang Berjalan</option>
+                  <option value="Selesai" ${eff === 'Selesai' ? 'selected' : ''}>🟢 Selesai</option>
+                  <option value="Terjadwal" ${eff === 'Terjadwal' ? 'selected' : ''}>🟡 Terjadwal</option>
+                  <option value="Overdue" ${eff === 'Overdue' ? 'selected' : ''}>🔴 Overdue (Lewat Tenggat)</option>
+                </select>
+              `;
             })()}
           </div>
         </div>
@@ -1613,6 +1617,28 @@ function openLogDetailModal(id) {
 }
 window.openLogDetailModal = openLogDetailModal;
 
+// Handler when Status Pengerjaan dropdown is changed inside Detail Log Modal
+async function handleLogDetailStatusChange(id, newStatus) {
+  const descEl = document.getElementById(`log-report-desc-${id}`);
+  const linkEl = document.getElementById(`log-report-link-${id}`);
+  const desc = descEl ? descEl.value.trim() : '';
+  const link = linkEl ? linkEl.value.trim() : '';
+
+  if (newStatus === 'Selesai') {
+    if (!desc && !link) {
+      showToast('⚠️ Untuk status "Selesai", harap input Laporan Hasil Task terlebih dahulu lalu klik Simpan Laporan.', 'warning');
+      if (descEl) descEl.focus();
+      return;
+    }
+    showToast('ℹ️ Klik "Simpan Laporan" untuk menyimpan status Selesai dan laporan hasil.', 'info');
+    return;
+  }
+
+  // Untuk status selain Selesai, langsung update & sinkronkan ke tabel Riwayat Log & Gantt
+  await updateLogStatusDirect(id, newStatus);
+}
+window.handleLogDetailStatusChange = handleLogDetailStatusChange;
+
 // Handler to save task report directly from Detail modal
 async function saveLogTaskReport(id) {
   const log = (state.activity_logs || []).find(l => l.id === id);
@@ -1621,12 +1647,22 @@ async function saveLogTaskReport(id) {
     return;
   }
 
+  const statusEl = document.getElementById(`log-detail-status-select-${id}`);
   const descEl = document.getElementById(`log-report-desc-${id}`);
   const linkEl = document.getElementById(`log-report-link-${id}`);
   const btnEl = document.getElementById(`btn-save-log-report-${id}`);
 
+  const selectedStatus = statusEl ? statusEl.value : (log.status || 'Sedang Berjalan');
   const description = descEl ? descEl.value.trim() : '';
   let link = linkEl ? linkEl.value.trim() : '';
+
+  // Wajib input laporan jika status Selesai
+  if (selectedStatus === 'Selesai' && !description && !link) {
+    showToast('⚠️ Status "Selesai" harus menginputkan deskripsi laporan atau link hasil sebelum klik Simpan Laporan!', 'warning');
+    if (descEl) descEl.focus();
+    return;
+  }
+
   if (link && !/^https?:\/\//i.test(link)) {
     link = `https://${link}`;
   }
@@ -1642,6 +1678,7 @@ async function saveLogTaskReport(id) {
     updatedAt: new Date().toISOString()
   };
 
+  log.status = selectedStatus;
   log.report = reportData;
   log.updatedAt = new Date().toISOString();
 
@@ -1670,14 +1707,15 @@ async function saveLogTaskReport(id) {
       await directSupabaseSyncResource('activity_logs', state.activity_logs);
     }
     syncLogsToLocalStorage();
-    showToast('Laporan hasil task berhasil disimpan ke Supabase!', 'success');
+    showToast(`Laporan & status "${selectedStatus}" berhasil disimpan!`, 'success');
 
-    // Refresh modal, table, and dashboard Log Gantt
-    openLogDetailModal(id);
-    renderLogsTable();
+    // Refresh tabel Riwayat Log, kalender, stats & Dashboard Log Gantt, lalu tutup popup
+    renderLogsView();
+    updateSidebarBadges();
     if (typeof renderDashboardLogGantt === 'function') {
       renderDashboardLogGantt();
     }
+    closeModal('modal-log-detail');
   } catch (err) {
     console.error('Error saving log task report:', err);
     showToast('Gagal menyimpan laporan: ' + err.message, 'error');
