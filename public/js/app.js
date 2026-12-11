@@ -183,7 +183,7 @@ function navigateTo(viewName) {
     return;
   }
 
-  if (state.currentView && state.currentView !== viewName && !['bom-form', 'timeline'].includes(state.currentView)) {
+  if (state.currentView && state.currentView !== viewName && !['bom-form', 'timeline', 'project-report-input'].includes(state.currentView)) {
     state.previousMainView = state.currentView;
   }
   if (state.currentView && state.currentView !== viewName) {
@@ -224,6 +224,7 @@ function navigateTo(viewName) {
     'bom-form': { title: 'Formulir Master BOM', sub: 'Input struktur komponen, bahan baku, dan estimasi HPP produk', btn: 'Kembali ke BOM' },
     purchasing: { title: 'Purchasing', sub: 'Pengajuan kebutuhan pengadaan barang/jasa internal dan persetujuan', btn: 'Request Pengadaan' },
     'project-reports': { title: 'Laporan Project', sub: 'Laporan pelaksanaan project, penggunaan bahan aktual & pengembalian sisa material ke Master Barang', btn: null },
+    'project-report-input': { title: 'Input Laporan & Log Project', sub: 'Pencatatan deskripsi laporan, dokumen/foto bukti kegiatan, dan pencatatan log harian aktivitas project', btn: null },
     service: { title: 'Service & Garansi', sub: 'Layanan purna jual, kartu garansi resmi project & pengajuan biaya perbaikan service (non-garansi)', btn: null },
     maintenance: { title: 'Maintenance Project', sub: 'Jadwal pemeliharaan berkala, formulir checklist inspeksi teknis & riwayat perawatan project', btn: null },
     po: { title: 'Purchase Order (PO)', sub: 'Pesanan pembelian barang & bahan baku kepada vendor', btn: '+ Buat PO Baru' },

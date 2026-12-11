@@ -1003,6 +1003,7 @@ function prepareNativeTablePayload(resourceName, rawItem) {
     item.startDate = toSqlDateOrNull(item.startDate, true);
     item.endDate = toSqlDateOrNull(item.endDate || item.startDate, true);
     item.status = item.status || 'Sedang Berjalan';
+    item.report = (item.report && typeof item.report === 'object') ? item.report : {};
   } else if (resourceName === 'purchasing_process') {
     item.prId = item.prId || '';
     item.itemIndex = Number(item.itemIndex ?? 0);
@@ -1073,6 +1074,24 @@ function prepareNativeTablePayload(resourceName, rawItem) {
     item.isCustomCost = Boolean(item.isCustomCost);
   } else if (resourceName === 'settings') {
     item.id = item.id || 'current';
+  } else if (resourceName === 'project_reports') {
+    item.reportDate = toSqlDateOrNull(item.reportDate, true);
+    item.items = Array.isArray(item.items) ? item.items : [];
+    item.actualMaterials = Array.isArray(item.actualMaterials) ? item.actualMaterials : [];
+    item.returnedMaterials = Array.isArray(item.returnedMaterials) ? item.returnedMaterials : [];
+    item.evidenceDocs = Array.isArray(item.evidenceDocs) ? item.evidenceDocs : [];
+    item.attachments = Array.isArray(item.attachments) ? item.attachments : [];
+    item.workLogs = Array.isArray(item.workLogs) ? item.workLogs : [];
+    item.reportEntries = Array.isArray(item.reportEntries) ? item.reportEntries : [];
+    item.reportDescription = item.reportDescription || item.overallDescription || '';
+    item.overallDescription = item.overallDescription || item.reportDescription || '';
+    item.notes = item.notes || '';
+    item.status = item.status || 'Completed';
+  } else if (resourceName === 'project_work_logs') {
+    item.logDate = toSqlDateOrNull(item.logDate, true);
+    item.work = item.work || '';
+    item.result = item.result || '';
+    item.notes = item.notes || '';
   }
 
   const snake = mapToSnakeCase(item);
@@ -1095,7 +1114,7 @@ function prepareNativeTablePayload(resourceName, rawItem) {
       'id', 'order_id', 'quotation_id', 'bom_id', 'project_name', 'customer_name',
       'project_lead', 'department', 'start_date', 'end_date', 'due_date',
       'status', 'progress_percent', 'is_service', 'service_expense_approved',
-      'milestones', 'tasks', 'team', 'modal_cost', 'notes', 'created_at', 'updated_at'
+      'milestones', 'tasks', 'team', 'modal_cost', 'notes', 'work_logs', 'actual_usage_report', 'created_at', 'updated_at'
     ]);
     for (const col of Object.keys(snake)) {
       if (!allowedProjectCols.has(col)) {

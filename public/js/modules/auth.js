@@ -331,11 +331,11 @@ function isViewAllowedForUser(viewName) {
   if (!viewName || viewName === 'dashboard') return true; // Semua role bisa melihat dashboard
   const user = getAuthUser();
   const roleName = getNormalizedRole(user);
-  if (viewName === 'projects') {
+  if (viewName === 'projects' || viewName === 'project-report-input') {
     return true; // Admin, Wadir I, Ketua UBM, dan Member (yang difilter berdasarkan penugasan) dapat mengakses
   }
   const perms = ROLE_PERMISSIONS[roleName] || ROLE_PERMISSIONS['Member'];
-  return (perms.allowedViews || []).includes(viewName);
+  return (perms.allowedViews || []).includes(viewName) || (viewName === 'project-report-input' && (perms.allowedViews || []).includes('project-reports'));
 }
 
 function applyRoleNavigation(user) {

@@ -8,9 +8,11 @@
     </div>
     <div style="display: flex; gap: 10px; align-items: center;">
       <select id="filter-report-status" class="form-control-sm" onchange="filterProjectReportsTable()" style="height: 36px;">
-        <option value="ALL">Semua Status Pelaporan</option>
-        <option value="Unreported">⚪ Belum Dilaporkan</option>
-        <option value="Reported">🟢 Sudah Dilaporkan</option>
+        <option value="ALL">Semua Project / Status Pelaporan</option>
+        <option value="InProgress">⏳ Project Sedang Berjalan</option>
+        <option value="Completed">✅ Project Selesai (Completed)</option>
+        <option value="Reported">🟢 Sudah Ada Laporan / Log</option>
+        <option value="Unreported">⚪ Belum Ada Laporan</option>
       </select>
       <button class="btn btn-outline btn-sm" onclick="exportDataToCSV('project_reports')" style="height: 36px;">
         <i data-lucide="download"></i> Export CSV
@@ -27,11 +29,12 @@
             <th style="width: 130px; font-size: 11px; text-transform: uppercase;">No. Project</th>
             <th style="font-size: 11px; text-transform: uppercase;">Nama Project & Customer</th>
             <th style="width: 180px; font-size: 11px; text-transform: uppercase;">Project Lead (PIC)</th>
-            <th style="width: 140px; font-size: 11px; text-transform: uppercase;">Tgl Selesai</th>
-            <th style="width: 150px; font-size: 11px; text-transform: uppercase; text-align: center;">Komponen BOM</th>
-            <th style="width: 160px; font-size: 11px; text-transform: uppercase; text-align: center;">Sisa Material</th>
+            <th style="width: 130px; font-size: 11px; text-transform: uppercase;">Tgl Selesai</th>
+            <th style="width: 140px; font-size: 11px; text-transform: uppercase; text-align: center;">Komponen BOM</th>
+            <th style="width: 140px; font-size: 11px; text-transform: uppercase; text-align: center;">Sisa Material</th>
             <th style="width: 130px; text-align: center; font-size: 11px; text-transform: uppercase;">Status Laporan</th>
-            <th style="width: 150px; text-align: right; font-size: 11px; text-transform: uppercase;">Aksi</th>
+            <th style="width: 140px; text-align: center; font-size: 11px; text-transform: uppercase;">Laporan & Log</th>
+            <th style="width: 200px; text-align: right; font-size: 11px; text-transform: uppercase;">Aksi</th>
           </tr>
         </thead>
         <tbody id="table-project-reports-body">

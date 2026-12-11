@@ -225,8 +225,11 @@ async function loadDashboardData() {
     renderDashboardGanttChart();
     renderDashboardServiceTable();
 
-    // 6. Render Gantt Chart Project Berjalan
+    // 6. Render Gantt Chart Project Berjalan & Log Kegiatan
     renderDashboardProjectGantt();
+    if (typeof renderDashboardLogGantt === 'function') {
+      renderDashboardLogGantt();
+    }
 
     // 7. Terapkan segmen preferensi pengguna
     const savedSegment = localStorage.getItem('ubm_dashboard_segment') || 'ALL';
@@ -726,6 +729,8 @@ function renderDashboardGanttChart() {
   if (window.lucide) lucide.createIcons();
 }
 
+
+
 // =========================================================
 // TABLE RENDERER: MONITORING SALES ORDER JASA & OPERASIONAL
 // =========================================================
@@ -852,6 +857,8 @@ function renderDashboardServiceTable() {
 
   if (window.lucide) lucide.createIcons();
 }
+
+
 window.renderDashboardServiceTable = renderDashboardServiceTable;
 
 // -------------------------------------------------------------
@@ -1052,47 +1059,62 @@ function openGanttDetailModal(orderOrProjId) {
   if (window.lucide) lucide.createIcons();
 }
 
+
+
 // =========================================================
-// DASHBOARD TAB NAVIGATION: RINGKASAN & PROJECT
+// DASHBOARD TAB NAVIGATION: PROJECT, LOG & RINGKASAN
 // =========================================================
 function switchDashboardTab(tabName) {
   state.dashboardActiveTab = tabName;
   const btnRingkasan = document.getElementById('tab-btn-dashboard-ringkasan');
   const btnProject = document.getElementById('tab-btn-dashboard-project');
+  const btnLog = document.getElementById('tab-btn-dashboard-log');
   const contentRingkasan = document.getElementById('dashboard-tab-content-ringkasan');
   const contentProject = document.getElementById('dashboard-tab-content-project');
+  const contentLog = document.getElementById('dashboard-tab-content-log');
+
+  const allBtns = [btnProject, btnLog, btnRingkasan];
+  allBtns.forEach(btn => {
+    if (!btn) return;
+    btn.classList.remove('active');
+    btn.style.background = 'transparent';
+    btn.style.color = '#64748b';
+    btn.style.boxShadow = 'none';
+  });
+
+  if (contentProject) contentProject.style.display = 'none';
+  if (contentLog) contentLog.style.display = 'none';
+  if (contentRingkasan) contentRingkasan.style.display = 'none';
 
   if (tabName === 'project') {
-    if (btnRingkasan) {
-      btnRingkasan.classList.remove('active');
-      btnRingkasan.style.background = 'transparent';
-      btnRingkasan.style.color = '#64748b';
-      btnRingkasan.style.boxShadow = 'none';
-    }
     if (btnProject) {
       btnProject.classList.add('active');
       btnProject.style.background = '#ffffff';
       btnProject.style.color = '#2563eb';
       btnProject.style.boxShadow = '0 1px 3px rgba(0,0,0,0.12)';
     }
-    if (contentRingkasan) contentRingkasan.style.display = 'none';
     if (contentProject) contentProject.style.display = 'block';
     renderDashboardProjectGantt();
     setTimeout(scrollGanttToToday, 100);
-  } else {
-    if (btnProject) {
-      btnProject.classList.remove('active');
-      btnProject.style.background = 'transparent';
-      btnProject.style.color = '#64748b';
-      btnProject.style.boxShadow = 'none';
+  } else if (tabName === 'log') {
+    if (btnLog) {
+      btnLog.classList.add('active');
+      btnLog.style.background = '#ffffff';
+      btnLog.style.color = '#0f766e';
+      btnLog.style.boxShadow = '0 1px 3px rgba(0,0,0,0.12)';
     }
+    if (contentLog) contentLog.style.display = 'block';
+    if (typeof renderDashboardLogGantt === 'function') {
+      renderDashboardLogGantt();
+    }
+    setTimeout(scrollLogGanttToToday, 100);
+  } else {
     if (btnRingkasan) {
       btnRingkasan.classList.add('active');
       btnRingkasan.style.background = '#ffffff';
       btnRingkasan.style.color = '#2563eb';
       btnRingkasan.style.boxShadow = '0 1px 3px rgba(0,0,0,0.12)';
     }
-    if (contentProject) contentProject.style.display = 'none';
     if (contentRingkasan) contentRingkasan.style.display = 'block';
     renderDashboardGanttChart();
     renderDashboardServiceTable();
@@ -1101,6 +1123,8 @@ function switchDashboardTab(tabName) {
   }
   if (window.lucide) lucide.createIcons();
 }
+
+
 
 function onProjectGanttSearch(val) {
   state.projectGanttSearch = (val || '').trim();
@@ -1145,12 +1169,15 @@ function toggleAllGanttCollapse() {
 // GANTT CHART FULL SCREEN CONTROLLER (NATIVE POWERPOINT PRESENTATION MODE)
 // =========================================================
 async function toggleGanttFullScreen() {
-  // Pastikan tab Project (Gantt Chart Berjalan) aktif terlebih dahulu
-  if (typeof switchDashboardTab === 'function') {
-    switchDashboardTab('project');
+  // Jika tab aktif adalah ringkasan, arahkan ke project; jika log aktif, tetap di log
+  const targetTab = state.dashboardActiveTab === 'log' ? 'log' : 'project';
+  if (typeof switchDashboardTab === 'function' && state.dashboardActiveTab !== targetTab) {
+    switchDashboardTab(targetTab);
   }
 
-  const wrapper = document.querySelector('.dashboard-gantt-wrapper') || document.getElementById('view-dashboard');
+  const wrapper = targetTab === 'log'
+    ? (document.getElementById('dashboard-log-gantt-wrapper') || document.querySelector('.dashboard-gantt-wrapper'))
+    : (document.querySelector('#dashboard-tab-content-project .dashboard-gantt-wrapper') || document.querySelector('.dashboard-gantt-wrapper') || document.getElementById('view-dashboard'));
   if (!wrapper) return;
 
   const isAlreadyNative = Boolean(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
@@ -1192,35 +1219,42 @@ async function toggleGanttFullScreen() {
 window.toggleGanttFullScreen = toggleGanttFullScreen;
 
 function updateGanttFullScreenUI() {
-  const wrapper = document.querySelector('.dashboard-gantt-wrapper');
-  const isFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement || (wrapper && wrapper.classList.contains('gantt-fullscreen-mode')));
+  const isLogTab = state.dashboardActiveTab === 'log';
+  const wrapper = isLogTab
+    ? document.getElementById('dashboard-log-gantt-wrapper')
+    : document.querySelector('#dashboard-tab-content-project .dashboard-gantt-wrapper');
+  const allWrappers = document.querySelectorAll('.dashboard-gantt-wrapper');
+  const anyFull = Boolean(document.fullscreenElement || document.webkitFullscreenElement || Array.from(allWrappers).some(w => w.classList.contains('gantt-fullscreen-mode')));
 
   if (wrapper) {
-    if (isFull) {
+    if (anyFull) {
       wrapper.classList.add('gantt-fullscreen-mode');
     } else {
-      wrapper.classList.remove('gantt-fullscreen-mode');
+      allWrappers.forEach(w => w.classList.remove('gantt-fullscreen-mode'));
     }
+  } else if (!anyFull) {
+    allWrappers.forEach(w => w.classList.remove('gantt-fullscreen-mode'));
   }
 
-  // Update button icon & text di toolbar Gantt
+  // Update button icon & text di toolbar Gantt Project & Log
   const icon = document.getElementById('btn-gantt-fullscreen-icon');
   const text = document.getElementById('btn-gantt-fullscreen-text');
-  if (icon) {
-    icon.setAttribute('data-lucide', isFull ? 'minimize-2' : 'maximize');
-  }
-  if (text) {
-    text.textContent = isFull ? 'Keluar Fullscreen (ESC)' : 'Layar Penuh (PowerPoint)';
-  }
+  if (icon) icon.setAttribute('data-lucide', anyFull ? 'minimize-2' : 'maximize');
+  if (text) text.textContent = anyFull ? 'Keluar Fullscreen (ESC)' : 'Layar Penuh';
+
+  const logIcon = document.getElementById('btn-log-gantt-fullscreen-icon');
+  const logText = document.getElementById('btn-log-gantt-fullscreen-text');
+  if (logIcon) logIcon.setAttribute('data-lucide', anyFull ? 'minimize-2' : 'maximize');
+  if (logText) logText.textContent = anyFull ? 'Keluar Fullscreen (ESC)' : 'Layar Penuh';
 
   // Update button icon & text di header atas
   const topIcon = document.getElementById('btn-top-fullscreen-icon');
   const topText = document.getElementById('btn-top-fullscreen-text');
-  if (topIcon) topIcon.setAttribute('data-lucide', isFull ? 'minimize-2' : 'maximize');
-  if (topText) topText.textContent = isFull ? 'Keluar Layar Penuh' : 'Layar Penuh (PowerPoint)';
+  if (topIcon) topIcon.setAttribute('data-lucide', anyFull ? 'minimize-2' : 'maximize');
+  if (topText) topText.textContent = anyFull ? 'Keluar Layar Penuh' : 'Layar Penuh';
 
   // Prevent background scrolling when in full screen
-  document.body.style.overflow = isFull ? 'hidden' : '';
+  document.body.style.overflow = anyFull ? 'hidden' : '';
 
   if (window.lucide) {
     lucide.createIcons();
@@ -1228,7 +1262,11 @@ function updateGanttFullScreenUI() {
 
   // Recalculate layout and Gantt width for the fullscreen width
   setTimeout(() => {
-    renderDashboardProjectGantt();
+    if (state.dashboardActiveTab === 'log' && typeof renderDashboardLogGantt === 'function') {
+      renderDashboardLogGantt();
+    } else {
+      renderDashboardProjectGantt();
+    }
   }, 80);
 }
 
@@ -1245,9 +1283,12 @@ document.addEventListener('keydown', (e) => {
     if (isAlreadyNative && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
-    const wrapper = document.querySelector('.dashboard-gantt-wrapper');
-    if (wrapper && wrapper.classList.contains('gantt-fullscreen-mode')) {
-      wrapper.classList.remove('gantt-fullscreen-mode');
+    let changed = false;
+    document.querySelectorAll('.dashboard-gantt-wrapper.gantt-fullscreen-mode').forEach(w => {
+      w.classList.remove('gantt-fullscreen-mode');
+      changed = true;
+    });
+    if (changed) {
       updateGanttFullScreenUI();
     }
   }
@@ -1289,12 +1330,28 @@ function updateFitScreenBtnUI() {
   if (window.lucide) lucide.createIcons();
 }
 
+
+
 function openGanttMilestoneDetail(projId, msId) {
+  // Jika sedang dalam mode native fullscreen, keluar dulu agar modal popup terlihat di atas layar
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fsEl && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+  const activeFsWrapper = document.querySelector('.dashboard-gantt-wrapper.gantt-fullscreen-mode');
+  if (activeFsWrapper) {
+    activeFsWrapper.classList.remove('gantt-fullscreen-mode');
+    if (typeof updateGanttFullScreenUI === 'function') updateGanttFullScreenUI();
+  }
+
   const p = (state.projects || []).find(x => x.id === projId || x.orderId === projId);
   if (p) {
+    if ((!Array.isArray(p.milestones) || p.milestones.length === 0) && Array.isArray(p.tasks) && p.tasks.length > 0) {
+      p.milestones = p.tasks;
+    }
     currentActiveProjectData = p;
     currentActiveProjectOrderId = p.id || p.orderId;
-    if (typeof openMilestoneDetailModal === 'function') {
+    if (msId && typeof openMilestoneDetailModal === 'function') {
       openMilestoneDetailModal(msId);
       return;
     }
@@ -2010,6 +2067,7 @@ function renderDashboardProjectGantt() {
 
           const msMetrics = calculateBarMetrics(ms.startDate || proj.startDate, ms.dueDate || proj.dueDate);
           const msPic = ms.pic || proj.projectLead || '-';
+          const msHasReport = Boolean(ms.report && (ms.report.description || ms.report.reportUrl || (Array.isArray(ms.report.images) && ms.report.images.length > 0)));
 
           // Registrasi Tooltip Milestone ke Registry
           const msTipKey = `tip_ms_${proj.id}_${ms.id || mIdx}`;
@@ -2020,7 +2078,8 @@ function renderDashboardProjectGantt() {
             <div style="font-weight: 700; font-size: 12px; margin-bottom: 4px;">${escapeHtml(ms.title)}</div>
             <div style="font-size: 10.5px; color: #cbd5e1; margin-bottom: 2px;">👤 PIC: <strong style="color: #fff;">${escapeHtml(msPic)}</strong></div>
             <div style="font-size: 10.5px; color: #cbd5e1; margin-bottom: 2px;">📅 Jadwal: <strong style="color: #fff;">${formatGanttDate(ms.startDate || proj.startDate)} &rarr; ${formatGanttDate(ms.dueDate || proj.dueDate)}</strong> (${msMetrics.durationDays} hari)</div>
-            <div style="font-size: 10.5px; color: #cbd5e1;">⚡ Status: <strong style="color: #facc15;">${msStatusText}</strong></div>
+            <div style="font-size: 10.5px; color: #cbd5e1; margin-bottom: 2px;">⚡ Status: <strong style="color: #facc15;">${msStatusText}</strong></div>
+            <div style="font-size: 10.5px; color: ${msHasReport ? '#4ade80' : '#94a3b8'};">📄 Laporan: <strong>${msHasReport ? 'Sudah Ada Laporan' : 'Belum Ada Laporan (Klik bar untuk input)'}</strong></div>
             ${ms.notes ? `<div style="font-size: 10px; color: #94a3b8; margin-top: 3px; border-top: 1px dashed #334155; padding-top: 3px;">📝 ${escapeHtml(ms.notes)}</div>` : ''}
           `;
 
@@ -2031,9 +2090,9 @@ function renderDashboardProjectGantt() {
             <tr class="gantt-task-row" style="height: 24px;">
               <!-- Col 1: Task Title (Width: 220px, Left: 0) -->
               <td class="gantt-col-task" style="position: sticky; left: 0; z-index: 5; background: #ffffff; width: 220px; min-width: 220px; max-width: 220px; padding-left: 14px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding-top: 2px; padding-bottom: 2px;">
-                <div style="display: flex; align-items: center; gap: 4px; overflow: hidden;">
+                <div style="display: flex; align-items: center; gap: 4px; overflow: hidden; cursor: pointer;" onclick="openGanttMilestoneDetail('${escapeAttr(proj.id)}', '${escapeAttr(ms.id || '')}')" title="Klik untuk melihat detail & input laporan task">
                   <span style="color: #94a3b8; font-family: monospace; font-size: 10px; user-select: none; flex-shrink: 0;">${branchChar}</span>
-                  <div class="font-medium text-main" style="font-size: 10px; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;" title="${escapeAttr(ms.title)}">
+                  <div class="font-medium text-main" style="font-size: 10px; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;">
                     ${escapeHtml(ms.title)}
                   </div>
                 </div>
@@ -2078,11 +2137,11 @@ function renderDashboardProjectGantt() {
 
                   <!-- Milestone Bar -->
                   <div class="gantt-bar-item ${msClass}" 
-                       style="left: ${msMetrics.leftPx}px; width: ${msMetrics.widthPx}px; height: 14px; border-radius: 3px;"
+                       style="left: ${msMetrics.leftPx}px; width: ${msMetrics.widthPx}px; height: 14px; border-radius: 3px; cursor: pointer;"
                        data-gantt-tip="${msTipKey}"
-                       onclick="${barOnClickAttr}">
+                       onclick="openGanttMilestoneDetail('${escapeAttr(proj.id)}', '${escapeAttr(ms.id || '')}')">
                     <span class="gantt-bar-text" style="font-size: 8.5px; padding: 0 3px;">
-                      ${isComp ? '✓' : isInProg ? '⚡' : isOver ? '⚠' : ''}
+                      ${msHasReport ? '📄 ' : ''}${isComp ? '✓' : isInProg ? '⚡' : isOver ? '⚠' : ''}
                       ${msMetrics.widthPx >= 35 ? `<strong>${escapeHtml(ms.title)}</strong>` : ''}
                     </span>
                   </div>
@@ -2128,4 +2187,620 @@ function renderDashboardProjectGantt() {
 
   if (window.lucide) lucide.createIcons();
 }
+
+// =========================================================
+// GANTT CHART ENGINE: LOG KEGIATAN & KALENDER UBM
+// =========================================================
+state.logGanttCollapsedGroups = state.logGanttCollapsedGroups || {};
+
+function onLogGanttSearch(val) {
+  state.logGanttSearch = (val || '').trim();
+  renderDashboardLogGantt();
+}
+window.onLogGanttSearch = onLogGanttSearch;
+
+function scrollLogGanttToToday() {
+  const container = document.getElementById('log-gantt-main-scroll-container');
+  if (!container) return;
+  const todayBadge = container.querySelector('.gantt-today-badge');
+  const todayLine = container.querySelector('.gantt-today-line');
+  const targetEl = todayBadge || todayLine;
+  if (targetEl) {
+    const targetScroll = Math.max(0, targetEl.offsetLeft - (container.clientWidth / 2));
+    container.scrollTo({ left: targetScroll, behavior: 'smooth' });
+  }
+}
+window.scrollLogGanttToToday = scrollLogGanttToToday;
+
+function toggleLogGanttGroupCollapse(groupKey) {
+  state.logGanttCollapsedGroups = state.logGanttCollapsedGroups || {};
+  state.logGanttCollapsedGroups[groupKey] = !state.logGanttCollapsedGroups[groupKey];
+  renderDashboardLogGantt();
+}
+window.toggleLogGanttGroupCollapse = toggleLogGanttGroupCollapse;
+
+function toggleLogGanttFitScreen() {
+  state.logGanttFitScreen = (state.logGanttFitScreen === false) ? true : false;
+  try { localStorage.setItem('ubm_log_gantt_fitscreen', state.logGanttFitScreen); } catch (e) {}
+  updateLogGanttFitScreenBtnUI();
+  renderDashboardLogGantt();
+}
+window.toggleLogGanttFitScreen = toggleLogGanttFitScreen;
+
+function updateLogGanttFitScreenBtnUI() {
+  const isFit = state.logGanttFitScreen !== false;
+  const btn = document.getElementById('btn-log-gantt-fitscreen');
+  const scrollContainer = document.getElementById('log-gantt-main-scroll-container');
+  if (btn) {
+    if (isFit) {
+      btn.style.background = '#eff6ff';
+      btn.style.color = '#1d4ed8';
+      btn.style.borderColor = '#bfdbfe';
+      btn.innerHTML = `<i data-lucide="shrink" style="width: 14px; height: 14px;"></i> <span>Fit Layar (No Scroll)</span>`;
+    } else {
+      btn.style.background = 'transparent';
+      btn.style.color = '#475569';
+      btn.style.borderColor = '#cbd5e1';
+      btn.innerHTML = `<i data-lucide="zoom-in" style="width: 14px; height: 14px;"></i> <span>Detail Harian (Scroll)</span>`;
+    }
+  }
+  if (scrollContainer) {
+    if (isFit) scrollContainer.classList.add('fit-screen');
+    else scrollContainer.classList.remove('fit-screen');
+  }
+  if (window.lucide) lucide.createIcons();
+}
+
+function openDashboardLogDetail(logId) {
+  // Jika sedang dalam mode native fullscreen, keluar dulu agar modal popup terlihat di atas layar
+  const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fsEl && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+  const activeFsWrapper = document.querySelector('.dashboard-gantt-wrapper.gantt-fullscreen-mode');
+  if (activeFsWrapper) {
+    activeFsWrapper.classList.remove('gantt-fullscreen-mode');
+    if (typeof updateGanttFullScreenUI === 'function') updateGanttFullScreenUI();
+  }
+
+  if (typeof openLogDetailModal === 'function') {
+    openLogDetailModal(logId);
+    return;
+  }
+  if (typeof navigateTo === 'function') {
+    navigateTo('logs');
+  }
+}
+window.openDashboardLogDetail = openDashboardLogDetail;
+
+function renderDashboardLogGantt() {
+  const container = document.getElementById('dashboard-log-gantt-view');
+  const allLogs = Array.isArray(state.activity_logs) ? state.activity_logs : [];
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  // Normalize log entries & status
+  const normalizedLogs = allLogs.map(l => {
+    const start = l.startDate || l.startTime || todayStr;
+    const end = l.endDate || l.endTime || start;
+    const rawStatus = l.status || 'Sedang Berjalan';
+    const isCompleted = rawStatus === 'Selesai' || rawStatus === 'Completed';
+    const isScheduled = rawStatus === 'Terjadwal' || rawStatus === 'Scheduled';
+    const isOverdue = !isCompleted && (rawStatus === 'Overdue' || (end && end < todayStr));
+
+    return {
+      ...l,
+      startDate: start,
+      endDate: end,
+      projectName: (l.projectName || '').trim() || 'Kegiatan Operasional UBM',
+      category: (l.category || '').trim() || 'Operasional',
+      task: (l.task || '').trim() || 'Kegiatan UBM',
+      pic: (l.pic || '').trim() || 'Tim UBM',
+      status: rawStatus,
+      isCompleted,
+      isScheduled,
+      isOverdue
+    };
+  });
+
+  // Update tab badge & KPI summary cards
+  const activeCount = normalizedLogs.filter(l => !l.isCompleted && !l.isScheduled).length;
+  const scheduledCount = normalizedLogs.filter(l => l.isScheduled && !l.isOverdue).length;
+  const completedCount = normalizedLogs.filter(l => l.isCompleted).length;
+  const overdueCount = normalizedLogs.filter(l => l.isOverdue).length;
+  const runningBadgeCount = normalizedLogs.filter(l => !l.isCompleted).length;
+
+  const badgeTab = document.getElementById('badge-dashboard-log-count');
+  if (badgeTab) badgeTab.textContent = runningBadgeCount;
+
+  const kpiTotal = document.getElementById('kpi-log-gantt-total-count');
+  const kpiTotalSub = document.getElementById('kpi-log-gantt-total-sub');
+  if (kpiTotal) kpiTotal.textContent = `${normalizedLogs.length} Log`;
+  if (kpiTotalSub) {
+    const groupSet = new Set(normalizedLogs.map(l => l.projectName));
+    kpiTotalSub.textContent = normalizedLogs.length > 0 ? `${groupSet.size} Kelompok / Project` : 'Belum Ada Log Kegiatan';
+  }
+
+  const kpiActive = document.getElementById('kpi-log-gantt-active-count');
+  const kpiActiveSub = document.getElementById('kpi-log-gantt-active-sub');
+  if (kpiActive) kpiActive.textContent = `${activeCount} Log`;
+  if (kpiActiveSub) kpiActiveSub.textContent = `${scheduledCount} Terjadwal`;
+
+  const kpiComp = document.getElementById('kpi-log-gantt-completed-count');
+  const kpiCompPct = document.getElementById('kpi-log-gantt-completed-percent');
+  const compPct = normalizedLogs.length > 0 ? Math.round((completedCount / normalizedLogs.length) * 100) : 0;
+  if (kpiComp) kpiComp.textContent = `${completedCount} Log`;
+  if (kpiCompPct) kpiCompPct.textContent = `${compPct}% Selesai`;
+
+  const kpiOver = document.getElementById('kpi-log-gantt-overdue-count');
+  const kpiOverSub = document.getElementById('kpi-log-gantt-overdue-sub');
+  if (kpiOver) kpiOver.textContent = `${overdueCount} Log`;
+  if (kpiOverSub) kpiOverSub.textContent = overdueCount > 0 ? `${overdueCount} Log Melewati Tenggat!` : 'Semua Log On Schedule';
+
+  if (!container) return;
+
+  // Apply Filters
+  const catFilter = document.getElementById('log-gantt-category-filter')?.value || 'ALL';
+  const statusFilter = document.getElementById('log-gantt-status-filter')?.value || 'ALL';
+  const searchQuery = (state.logGanttSearch || '').toLowerCase().trim();
+
+  let displayLogs = normalizedLogs;
+  if (catFilter !== 'ALL') {
+    displayLogs = displayLogs.filter(l => l.category === catFilter);
+  }
+  if (statusFilter === 'RUNNING') {
+    displayLogs = displayLogs.filter(l => !l.isCompleted);
+  } else if (statusFilter === 'COMPLETED') {
+    displayLogs = displayLogs.filter(l => l.isCompleted);
+  } else if (statusFilter === 'OVERDUE') {
+    displayLogs = displayLogs.filter(l => l.isOverdue);
+  }
+
+  if (searchQuery) {
+    displayLogs = displayLogs.filter(l =>
+      l.task.toLowerCase().includes(searchQuery) ||
+      l.projectName.toLowerCase().includes(searchQuery) ||
+      l.pic.toLowerCase().includes(searchQuery) ||
+      l.category.toLowerCase().includes(searchQuery) ||
+      (l.notes || '').toLowerCase().includes(searchQuery)
+    );
+  }
+
+  if (displayLogs.length === 0) {
+    container.innerHTML = `
+      <div style="padding: 48px 24px; text-align: center; color: #64748b;">
+        <i data-lucide="clipboard-list" style="width: 48px; height: 48px; color: #94a3b8; margin-bottom: 12px; stroke-width: 1.5;"></i>
+        <h4 style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 0 0 6px 0;">${searchQuery || catFilter !== 'ALL' || statusFilter !== 'ALL' ? 'Tidak Ada Log Kegiatan Ditemukan' : 'Belum Ada Data Log Kegiatan'}</h4>
+        <p style="font-size: 12.5px; color: #64748b; margin: 0 0 16px 0; max-width: 480px; margin-left: auto; margin-right: auto;">
+          ${searchQuery || catFilter !== 'ALL' || statusFilter !== 'ALL'
+            ? 'Tidak ada log kegiatan yang cocok dengan filter atau kata kunci pencarian.'
+            : 'Timeline Gantt Chart ini otomatis menampilkan data dari menu <strong>Log Kegiatan & Kalender UBM</strong>.'}
+        </p>
+        <button type="button" class="btn btn-primary" onclick="navigateTo('logs')" style="display: inline-flex; align-items: center; gap: 6px; background: #0d9488; border-color: #0d9488;">
+          <i data-lucide="plus-circle"></i> Input Log Kegiatan
+        </button>
+      </div>
+    `;
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+
+  // Group logs by projectName (parent row = Project / Group, child rows = Log entries)
+  const groupMap = new Map();
+  displayLogs.forEach(l => {
+    const key = l.projectName;
+    if (!groupMap.has(key)) {
+      groupMap.set(key, {
+        groupKey: key,
+        groupTitle: key,
+        logs: []
+      });
+    }
+    groupMap.get(key).logs.push(l);
+  });
+
+  const groups = Array.from(groupMap.values()).map(g => {
+    g.logs.sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''));
+    const starts = g.logs.map(x => x.startDate).filter(Boolean).sort();
+    const ends = g.logs.map(x => x.endDate).filter(Boolean).sort();
+    g.startDate = starts[0] || todayStr;
+    g.endDate = ends[ends.length - 1] || g.startDate;
+    const comp = g.logs.filter(x => x.isCompleted).length;
+    g.progressPercent = g.logs.length > 0 ? Math.round((comp / g.logs.length) * 100) : 0;
+    g.completedCount = comp;
+    g.overdueCount = g.logs.filter(x => x.isOverdue).length;
+    const pics = Array.from(new Set(g.logs.map(x => x.pic).filter(Boolean)));
+    g.picSummary = pics.length <= 1 ? (pics[0] || 'Tim UBM') : `${pics[0]} +${pics.length - 1}`;
+    return g;
+  });
+
+  // Weekly Timeline Bounds
+  const todayDate = new Date(todayStr);
+  todayDate.setHours(0, 0, 0, 0);
+
+  const activeDates = [todayDate];
+  displayLogs.forEach(l => {
+    if (l.startDate) activeDates.push(new Date(l.startDate));
+    if (l.endDate) activeDates.push(new Date(l.endDate));
+  });
+
+  const minTimeRaw = Math.min(...activeDates.map(d => d.getTime()));
+  const maxTimeRaw = Math.max(...activeDates.map(d => d.getTime()));
+
+  function getLogMondayOfWeek(d) {
+    const dt = new Date(d);
+    const day = dt.getDay();
+    const diff = dt.getDate() - day + (day === 0 ? -6 : 1);
+    dt.setDate(diff);
+    dt.setHours(0, 0, 0, 0);
+    return dt;
+  }
+
+  function getLogSundayOfWeek(d) {
+    const mon = getLogMondayOfWeek(d);
+    const sun = new Date(mon);
+    sun.setDate(sun.getDate() + 6);
+    sun.setHours(23, 59, 59, 999);
+    return sun;
+  }
+
+  const maxPastLimit = new Date(todayDate);
+  maxPastLimit.setDate(maxPastLimit.getDate() - 14);
+  const effectiveMinTime = Math.max(minTimeRaw, maxPastLimit.getTime());
+  const startMonday = getLogMondayOfWeek(effectiveMinTime);
+
+  const minFutureLimit = new Date(todayDate);
+  minFutureLimit.setDate(minFutureLimit.getDate() + 28);
+  const effectiveMaxTime = Math.max(maxTimeRaw, minFutureLimit.getTime());
+  const endSunday = getLogSundayOfWeek(effectiveMaxTime);
+
+  const weeks = [];
+  const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const monthNamesIndo = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+  let iterMon = new Date(startMonday);
+  let weekIndex = 1;
+  while (iterMon <= endSunday) {
+    const iterSun = new Date(iterMon);
+    iterSun.setDate(iterSun.getDate() + 6);
+    iterSun.setHours(23, 59, 59, 999);
+
+    const sDay = iterMon.getDate();
+    const eDay = iterSun.getDate();
+    const sMonth = monthNamesShort[iterMon.getMonth()];
+    const eMonth = monthNamesShort[iterSun.getMonth()];
+    const rangeLabel = (sMonth === eMonth) ? `${sDay}-${eDay} ${sMonth}` : `${sDay} ${sMonth}-${eDay} ${eMonth}`;
+    const isCurrentWeek = (todayDate >= iterMon && todayDate <= iterSun);
+
+    weeks.push({
+      index: weekIndex++,
+      startDate: new Date(iterMon),
+      endDate: new Date(iterSun),
+      startTime: iterMon.getTime(),
+      endTime: iterSun.getTime(),
+      label: `M${weekIndex - 1}`,
+      rangeLabel,
+      monthName: monthNamesIndo[iterMon.getMonth()],
+      year: iterMon.getFullYear(),
+      isCurrentWeek
+    });
+
+    iterMon.setDate(iterMon.getDate() + 7);
+  }
+
+  const monthGroups = [];
+  let currentMonthGroup = null;
+  weeks.forEach(w => {
+    const label = `${w.monthName.toUpperCase()} ${w.year}`;
+    if (!currentMonthGroup || currentMonthGroup.label !== label) {
+      if (currentMonthGroup) monthGroups.push(currentMonthGroup);
+      currentMonthGroup = { label, weekCount: 1 };
+    } else {
+      currentMonthGroup.weekCount++;
+    }
+  });
+  if (currentMonthGroup) monthGroups.push(currentMonthGroup);
+
+  const scrollContainer = document.getElementById('log-gantt-main-scroll-container');
+  const isFitScreen = state.logGanttFitScreen !== false;
+  if (scrollContainer) {
+    if (isFitScreen) scrollContainer.classList.add('fit-screen');
+    else scrollContainer.classList.remove('fit-screen');
+  }
+
+  const stickyWidth = 515;
+  const containerClientWidth = scrollContainer ? (scrollContainer.clientWidth || window.innerWidth - 280) : 1100;
+  const availableTimelineWidth = Math.max(450, containerClientWidth - stickyWidth - 4);
+  const weekWidth = isFitScreen
+    ? Math.max(75, Math.floor(availableTimelineWidth / weeks.length))
+    : 85;
+  const totalTimelineWidth = weeks.length * weekWidth;
+
+  const timelineStartTime = weeks[0].startTime;
+  const timelineEndTime = weeks[weeks.length - 1].endTime;
+  const totalTimelineMs = timelineEndTime - timelineStartTime;
+
+  const todayTime = todayDate.getTime();
+  const todayLeftPx = (todayTime >= timelineStartTime && todayTime <= timelineEndTime)
+    ? Math.round(((todayTime - timelineStartTime) / totalTimelineMs) * totalTimelineWidth)
+    : -100;
+
+  function calcLogBarMetrics(startStr, endStr) {
+    const sStr = startStr && startStr !== '-' ? startStr : todayStr;
+    const eStr = endStr && endStr !== '-' ? endStr : sStr;
+    const sDate = new Date(sStr);
+    sDate.setHours(0, 0, 0, 0);
+    const eDate = new Date(eStr);
+    eDate.setHours(23, 59, 59, 999);
+
+    const sTime = sDate.getTime();
+    const eTime = Math.max(sTime, eDate.getTime());
+    const clampedSTime = Math.max(timelineStartTime, Math.min(timelineEndTime, sTime));
+    const clampedETime = Math.max(timelineStartTime, Math.min(timelineEndTime, eTime));
+
+    const leftPx = Math.round(((clampedSTime - timelineStartTime) / totalTimelineMs) * totalTimelineWidth);
+    const rightPx = Math.round(((clampedETime - timelineStartTime) / totalTimelineMs) * totalTimelineWidth);
+    const widthPx = Math.max(18, rightPx - leftPx);
+    const durationDays = Math.max(1, Math.round((eTime - sTime) / (1000 * 60 * 60 * 24)) + 1);
+    return { leftPx, widthPx, durationDays };
+  }
+
+  const headerHtml = `
+    <thead>
+      <tr style="height: 48px;">
+        <th class="gantt-col-task" style="position: sticky; left: 0; z-index: 20; background: #f8fafc; width: 220px; min-width: 220px; max-width: 220px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 6px 8px;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="clipboard-list" style="width: 13px; height: 13px; color: #0f766e;"></i>
+            <span style="font-weight: 700; font-size: 11px; color: #334155;">PROJECT & KEGIATAN LOG</span>
+          </div>
+        </th>
+        <th class="gantt-col-pic" style="position: sticky; left: 220px; z-index: 20; background: #f8fafc; width: 110px; min-width: 110px; max-width: 110px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 6px 8px;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="user-check" style="width: 13px; height: 13px; color: #0284c7;"></i>
+            <span style="font-weight: 700; font-size: 11px; color: #334155;">PIC</span>
+          </div>
+        </th>
+        <th class="gantt-col-schedule" style="position: sticky; left: 330px; z-index: 20; background: #f8fafc; width: 100px; min-width: 100px; max-width: 100px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 6px 8px;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="calendar" style="width: 13px; height: 13px; color: #16a34a;"></i>
+            <span style="font-weight: 700; font-size: 11px; color: #334155;">JADWAL</span>
+          </div>
+        </th>
+        <th class="gantt-col-status" style="position: sticky; left: 430px; z-index: 20; background: #f8fafc; width: 85px; min-width: 85px; max-width: 85px; box-shadow: 3px 0 6px -2px rgba(0,0,0,0.12); border-right: 2px solid #cbd5e1; padding: 6px 8px;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="activity" style="width: 13px; height: 13px; color: #d97706;"></i>
+            <span style="font-weight: 700; font-size: 11px; color: #334155;">STATUS</span>
+          </div>
+        </th>
+        <th class="gantt-col-timeline" style="width: ${totalTimelineWidth}px; min-width: ${totalTimelineWidth}px; padding: 0;">
+          <div class="gantt-timeline-header-container" style="width: ${totalTimelineWidth}px;">
+            <div class="gantt-month-row" style="height: 22px;">
+              ${monthGroups.map(mg => `
+                <div class="gantt-month-cell" style="width: ${mg.weekCount * weekWidth}px; font-weight: 700; font-size: 10.5px; color: #334155; border-right: 1px solid #cbd5e1; line-height: 22px;">
+                  ${mg.label}
+                </div>
+              `).join('')}
+            </div>
+            <div class="gantt-weeks-row" style="position: relative; height: 26px;">
+              ${weeks.map(w => `
+                <div class="gantt-week-cell ${w.isCurrentWeek ? 'current-week' : ''}" style="width: ${weekWidth}px;">
+                  <span style="font-size: 8px; font-weight: 700; text-transform: uppercase;">${w.label}</span>
+                  <span style="font-weight: 600; font-size: 9px;">${w.rangeLabel}</span>
+                </div>
+              `).join('')}
+              ${todayLeftPx >= 0 ? `
+                <div class="gantt-today-badge" style="left: ${todayLeftPx}px;">HARI INI</div>
+              ` : ''}
+            </div>
+          </div>
+        </th>
+      </tr>
+    </thead>
+  `;
+
+  window._ganttTooltips = window._ganttTooltips || {};
+  let rowsHtml = '';
+
+  groups.forEach((grp, gIdx) => {
+    const safeGroupKey = `grp_${gIdx}_${grp.groupKey.replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const isCollapsed = Boolean(state.logGanttCollapsedGroups && state.logGanttCollapsedGroups[grp.groupKey]);
+    const grpMetrics = calcLogBarMetrics(grp.startDate, grp.endDate);
+
+    let grpStatusClass = 'badge-info';
+    let grpStatusLabel = 'Progress';
+    if (grp.progressPercent >= 100) {
+      grpStatusClass = 'badge-success';
+      grpStatusLabel = 'Done';
+    } else if (grp.overdueCount > 0) {
+      grpStatusClass = 'badge-danger';
+      grpStatusLabel = 'Overdue';
+    }
+
+    const grpTipKey = `tip_log_grp_${safeGroupKey}`;
+    window._ganttTooltips[grpTipKey] = `
+      <div style="font-weight: 700; color: #5eead4; font-size: 11px; margin-bottom: 2px;">📋 GRUP KEGIATAN LOG</div>
+      <div style="font-weight: 700; font-size: 12.5px; margin-bottom: 5px;">${escapeHtml(grp.groupTitle)}</div>
+      <div style="font-size: 11px; color: #cbd5e1; margin-bottom: 2px;">👤 PIC: <strong style="color: #fff;">${escapeHtml(grp.picSummary)}</strong></div>
+      <div style="font-size: 11px; color: #cbd5e1; margin-bottom: 2px;">📅 Rentang: <strong style="color: #fff;">${formatGanttDate(grp.startDate)} &rarr; ${formatGanttDate(grp.endDate)}</strong> (${grpMetrics.durationDays} hari)</div>
+      <div style="font-size: 11px; color: #cbd5e1;">📊 Progress: <strong style="color: #4ade80;">${grp.progressPercent}%</strong> (${grp.completedCount}/${grp.logs.length} Log Selesai)</div>
+    `;
+
+    // Parent Group Row
+    rowsHtml += `
+      <tr class="gantt-project-header-row" style="height: 32px;">
+        <td class="gantt-col-task" style="position: sticky; left: 0; z-index: 10; background: #f8fafc; width: 220px; min-width: 220px; max-width: 220px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 4px 6px;">
+          <div style="display: flex; align-items: center; gap: 4px; overflow: hidden;">
+            <button type="button" class="btn-ghost btn-xs" onclick="toggleLogGanttGroupCollapse('${escapeAttr(grp.groupKey)}')" title="${isCollapsed ? 'Buka Log' : 'Tutup Log'}" style="padding: 1px; display: inline-flex; align-items: center; justify-content: center; color: #475569; flex-shrink: 0;">
+              <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" style="width: 13px; height: 13px;"></i>
+            </button>
+            <div style="min-width: 0; flex: 1; overflow: hidden;">
+              <div class="font-bold text-main" style="font-size: 11px; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2;" title="${escapeAttr(grp.groupTitle)}">
+                ${escapeHtml(grp.groupTitle)}
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px; margin-top: 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">
+                <span class="badge" style="font-size: 8px; padding: 1px 4px; background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; font-weight: 700;">📋 LOG (${grp.logs.length})</span>
+              </div>
+            </div>
+          </div>
+        </td>
+        <td class="gantt-col-pic" style="position: sticky; left: 220px; z-index: 10; background: #f8fafc; width: 110px; min-width: 110px; max-width: 110px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 4px 6px;">
+          <div style="display: flex; align-items: center; gap: 5px; overflow: hidden;">
+            <div style="width: 18px; height: 18px; border-radius: 50%; background: #0f766e; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 700; flex-shrink: 0;">
+              ${getPicAvatar(grp.picSummary)}
+            </div>
+            <div class="font-bold text-main" style="font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(grp.picSummary)}</div>
+          </div>
+        </td>
+        <td class="gantt-col-schedule" style="position: sticky; left: 330px; z-index: 10; background: #f8fafc; width: 100px; min-width: 100px; max-width: 100px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 4px 6px;">
+          <div style="font-size: 9.5px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            ${formatGanttDate(grp.startDate)} &rarr; ${formatGanttDate(grp.endDate)}
+          </div>
+          <div style="margin-top: 1px;">
+            <span class="badge badge-secondary" style="font-size: 8px; padding: 0 4px; font-weight: 600;">${grpMetrics.durationDays}h</span>
+          </div>
+        </td>
+        <td class="gantt-col-status" style="position: sticky; left: 430px; z-index: 10; background: #f8fafc; width: 85px; min-width: 85px; max-width: 85px; box-shadow: 3px 0 6px -2px rgba(0,0,0,0.12); border-right: 2px solid #cbd5e1; padding: 4px 6px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 9px; margin-bottom: 2px;">
+            <span class="badge ${grpStatusClass}" style="font-size: 8px; padding: 1px 3px;">${grpStatusLabel}</span>
+            <span class="font-bold font-mono" style="font-size: 8.5px; color: #1e293b;">${grp.progressPercent}%</span>
+          </div>
+          <div style="height: 3px; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+            <div style="width: ${grp.progressPercent}%; height: 100%; background: ${grp.progressPercent >= 100 ? '#10b981' : '#0d9488'};"></div>
+          </div>
+        </td>
+        <td class="gantt-col-timeline" style="width: ${totalTimelineWidth}px; padding: 0;">
+          <div class="gantt-track-canvas" style="width: ${totalTimelineWidth}px; height: 32px;">
+            ${weeks.map((w, wIdx) => `
+              <div class="gantt-grid-line ${w.isCurrentWeek ? 'current-week-grid' : ''}" style="left: ${wIdx * weekWidth}px; width: ${weekWidth}px;"></div>
+            `).join('')}
+            ${todayLeftPx >= 0 ? `<div class="gantt-today-line" style="left: ${todayLeftPx}px;"></div>` : ''}
+            <div class="gantt-bar-item internal-summary"
+                 style="left: ${grpMetrics.leftPx}px; width: ${grpMetrics.widthPx}px; height: 18px; border-radius: 4px;"
+                 data-gantt-tip="${grpTipKey}"
+                 onclick="toggleLogGanttGroupCollapse('${escapeAttr(grp.groupKey)}')">
+              <div class="gantt-bar-progress-fill" style="width: ${grp.progressPercent}%;"></div>
+              <span class="gantt-bar-text" style="font-size: 9px; padding: 0 4px;">
+                <i data-lucide="clipboard-list" style="width: 10px; height: 10px; flex-shrink: 0;"></i>
+                ${grpMetrics.widthPx >= 45 ? `<strong>${escapeHtml(grp.groupTitle)}</strong> (${grp.progressPercent}%)` : ''}
+              </span>
+            </div>
+          </div>
+        </td>
+      </tr>
+    `;
+
+    // Child Log Rows
+    if (!isCollapsed) {
+      grp.logs.forEach(log => {
+        const logMetrics = calcLogBarMetrics(log.startDate, log.endDate);
+        let barClass = 'status-in-progress';
+        let badgeClass = 'badge-info';
+        let statusText = 'Berjalan';
+
+        if (log.isCompleted) {
+          barClass = 'status-completed';
+          badgeClass = 'badge-success';
+          statusText = 'Selesai';
+        } else if (log.isOverdue) {
+          barClass = 'status-overdue';
+          badgeClass = 'badge-danger';
+          statusText = 'Overdue';
+        } else if (log.isScheduled) {
+          barClass = 'status-pending';
+          badgeClass = 'badge-warning';
+          statusText = 'Terjadwal';
+        }
+
+        const hasReport = Boolean(log.report && (log.report.description || log.report.link));
+        const logTipKey = `tip_log_item_${log.id}`;
+        window._ganttTooltips[logTipKey] = `
+          <div style="font-weight: 700; color: #93c5fd; font-size: 11px; margin-bottom: 2px;">📌 ${escapeHtml(log.category)} &bull; ${escapeHtml(log.projectName)}</div>
+          <div style="font-weight: 700; font-size: 12.5px; margin-bottom: 5px;">${escapeHtml(log.task)}</div>
+          <div style="font-size: 10.5px; color: #cbd5e1; margin-bottom: 2px;">👤 PIC: <strong style="color: #fff;">${escapeHtml(log.pic)}</strong></div>
+          <div style="font-size: 10.5px; color: #cbd5e1; margin-bottom: 2px;">📅 Jadwal: <strong style="color: #fff;">${formatGanttDate(log.startDate)} &rarr; ${formatGanttDate(log.endDate)}</strong> (${logMetrics.durationDays} hari)</div>
+          <div style="font-size: 10.5px; color: #cbd5e1; margin-bottom: 2px;">⚡ Status: <strong style="color: #facc15;">${escapeHtml(log.status)}</strong></div>
+          <div style="font-size: 10.5px; color: ${hasReport ? '#4ade80' : '#94a3b8'}; margin-bottom: 2px;">📄 Laporan: <strong>${hasReport ? 'Sudah Ada Laporan' : 'Belum Ada Laporan (Klik bar untuk input)'}</strong></div>
+          ${log.notes ? `<div style="font-size: 10.5px; color: #e2e8f0; margin-top: 4px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 4px; max-width: 280px; white-space: pre-wrap;">📝 ${escapeHtml(log.notes)}</div>` : ''}
+        `;
+
+        rowsHtml += `
+          <tr class="gantt-task-row" style="height: 26px;">
+            <td class="gantt-col-task" style="position: sticky; left: 0; z-index: 5; background: #ffffff; width: 220px; min-width: 220px; max-width: 220px; padding-left: 16px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding-top: 2px; padding-bottom: 2px;">
+              <div style="display: flex; align-items: center; gap: 5px; cursor: pointer;" onclick="openDashboardLogDetail('${escapeAttr(log.id)}')" title="${escapeAttr(log.task)}">
+                <span style="width: 6px; height: 6px; border-radius: 50%; background: ${log.isCompleted ? '#10b981' : (log.isOverdue ? '#ef4444' : (log.isScheduled ? '#f59e0b' : '#3b82f6'))}; flex-shrink: 0;"></span>
+                <span style="font-size: 10.5px; font-weight: 600; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(log.task)}</span>
+                <span class="badge" style="font-size: 8px; padding: 0 4px; background: #f1f5f9; color: #475569; flex-shrink: 0;">${escapeHtml(log.category)}</span>
+              </div>
+            </td>
+            <td class="gantt-col-pic" style="position: sticky; left: 220px; z-index: 5; background: #ffffff; width: 110px; min-width: 110px; max-width: 110px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 2px 6px;">
+              <div style="display: flex; align-items: center; gap: 4px; overflow: hidden;">
+                <div style="width: 16px; height: 16px; border-radius: 50%; background: #e0f2fe; color: #0369a1; display: flex; align-items: center; justify-content: center; font-size: 8px; font-weight: 700; flex-shrink: 0;">
+                  ${getPicAvatar(log.pic)}
+                </div>
+                <span style="font-size: 10px; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeAttr(log.pic)}">${escapeHtml(log.pic)}</span>
+              </div>
+            </td>
+            <td class="gantt-col-schedule" style="position: sticky; left: 330px; z-index: 5; background: #ffffff; width: 100px; min-width: 100px; max-width: 100px; box-shadow: 2px 0 4px -2px rgba(0,0,0,0.06); padding: 2px 6px;">
+              <div style="font-size: 9px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                ${formatGanttDate(log.startDate)} &rarr; ${formatGanttDate(log.endDate)}
+              </div>
+            </td>
+            <td class="gantt-col-status" style="position: sticky; left: 430px; z-index: 5; background: #ffffff; width: 85px; min-width: 85px; max-width: 85px; box-shadow: 3px 0 6px -2px rgba(0,0,0,0.12); border-right: 2px solid #cbd5e1; padding: 2px 6px;">
+              <span class="badge ${badgeClass}" style="font-size: 8px; padding: 1px 4px; display: inline-block;">${statusText}</span>
+            </td>
+            <td class="gantt-col-timeline" style="width: ${totalTimelineWidth}px; padding: 0;">
+              <div class="gantt-track-canvas" style="width: ${totalTimelineWidth}px; height: 26px;">
+                ${weeks.map((w, wIdx) => `
+                  <div class="gantt-grid-line ${w.isCurrentWeek ? 'current-week-grid' : ''}" style="left: ${wIdx * weekWidth}px; width: ${weekWidth}px;"></div>
+                `).join('')}
+                ${todayLeftPx >= 0 ? `<div class="gantt-today-line" style="left: ${todayLeftPx}px;"></div>` : ''}
+                <div class="gantt-bar-item ${barClass}"
+                     style="left: ${logMetrics.leftPx}px; width: ${logMetrics.widthPx}px; height: 16px; border-radius: 3px; cursor: pointer;"
+                     data-gantt-tip="${logTipKey}"
+                     onclick="openDashboardLogDetail('${escapeAttr(log.id)}')">
+                  <span class="gantt-bar-text" style="font-size: 8.5px; padding: 0 4px;">
+                    ${hasReport ? '📄 ' : ''}${log.isCompleted ? '✓' : (log.isOverdue ? '⚠' : (log.isScheduled ? '🕒' : '⚡'))}
+                    ${logMetrics.widthPx >= 35 ? `<strong>${escapeHtml(log.task)}</strong>` : ''}
+                  </span>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      });
+    }
+  });
+
+  container.innerHTML = `
+    <table class="gantt-table">
+      ${headerHtml}
+      <tbody>
+        ${rowsHtml}
+      </tbody>
+    </table>
+  `;
+
+  container.onmouseover = function(e) {
+    const bar = e.target.closest('[data-gantt-tip]');
+    if (bar) {
+      const key = bar.getAttribute('data-gantt-tip');
+      if (window._ganttTooltips && window._ganttTooltips[key]) {
+        showGanttTooltip(e, window._ganttTooltips[key]);
+      }
+    }
+  };
+  container.onmousemove = function(e) {
+    if (e.target.closest('[data-gantt-tip]')) {
+      moveGanttTooltip(e);
+    }
+  };
+  container.onmouseout = function(e) {
+    if (e.target.closest('[data-gantt-tip]')) {
+      hideGanttTooltip();
+    }
+  };
+
+  if (window.lucide) lucide.createIcons();
+}
+window.renderDashboardLogGantt = renderDashboardLogGantt;
+
 

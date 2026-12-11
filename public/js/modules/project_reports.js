@@ -63,7 +63,7 @@ function getLinkedProjectReport(project) {
 }
 
 // -------------------------------------------------------------
-// 1. RENDER TABEL DAFTAR PROJECT COMPLETED & STATUS LAPORAN
+// 1. RENDER TABEL DAFTAR PROJECT & STATUS LAPORAN
 // -------------------------------------------------------------
 function renderProjectReportsTable() {
   const tbody = document.getElementById('table-project-reports-body');
@@ -72,13 +72,35 @@ function renderProjectReportsTable() {
   const statusFilter = document.getElementById('filter-report-status')?.value || 'ALL';
   const allProjects = state.projects || [];
   
-  // Ambil project yang valid & completed, atau project jasa yang pengeluaran jasanya telah disetujui
-  let completedProjects = allProjects.filter(p => isProjectFullyCompleted(p));
+  // Filter project berdasarkan status dropdown
+  let targetProjects = [];
+  if (statusFilter === 'InProgress') {
+    targetProjects = allProjects.filter(p => !isProjectFullyCompleted(p) && p.status !== 'Cancelled');
+  } else if (statusFilter === 'Completed') {
+    targetProjects = allProjects.filter(p => isProjectFullyCompleted(p));
+  } else if (statusFilter === 'Reported') {
+    targetProjects = allProjects.filter(p => {
+      const rep = getLinkedProjectReport(p);
+      const hasLogs = (Array.isArray(rep?.workLogs) && rep.workLogs.length > 0) || (Array.isArray(p.workLogs) && p.workLogs.length > 0);
+      const hasDesc = Boolean(rep?.reportDescription || rep?.overallDescription);
+      return Boolean(rep && (isProjectFullyCompleted(p) || hasLogs || hasDesc));
+    });
+  } else if (statusFilter === 'Unreported') {
+    targetProjects = allProjects.filter(p => {
+      const rep = getLinkedProjectReport(p);
+      const hasLogs = (Array.isArray(rep?.workLogs) && rep.workLogs.length > 0) || (Array.isArray(p.workLogs) && p.workLogs.length > 0);
+      const hasDesc = Boolean(rep?.reportDescription || rep?.overallDescription);
+      return !rep && !hasLogs && !hasDesc;
+    });
+  } else {
+    // 'ALL': Tampilkan semua project terdaftar yang aktif/selesai
+    targetProjects = allProjects.filter(p => p.status !== 'Cancelled');
+  }
 
   // Search filter
   if (state.searchQuery) {
     const q = state.searchQuery.toLowerCase();
-    completedProjects = completedProjects.filter(p =>
+    targetProjects = targetProjects.filter(p =>
       (p.id && p.id.toLowerCase().includes(q)) ||
       (p.orderId && p.orderId.toLowerCase().includes(q)) ||
       (p.projectName && p.projectName.toLowerCase().includes(q)) ||
@@ -87,21 +109,14 @@ function renderProjectReportsTable() {
     );
   }
 
-  // Filter status pelaporan
-  if (statusFilter === 'Reported') {
-    completedProjects = completedProjects.filter(p => Boolean(getLinkedProjectReport(p)));
-  } else if (statusFilter === 'Unreported') {
-    completedProjects = completedProjects.filter(p => !getLinkedProjectReport(p));
-  }
-
-  if (completedProjects.length === 0) {
+  if (targetProjects.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="8" class="text-center text-muted" style="padding: 36px 20px;">
+        <td colspan="9" class="text-center text-muted" style="padding: 36px 20px;">
           <div style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
             <i data-lucide="clipboard-x" style="width: 36px; height: 36px; color: #94a3b8;"></i>
             <div style="font-weight: 700; color: #475569; font-size: 14px;">Tidak ada project yang memenuhi kriteria</div>
-            <div style="font-size: 12px; color: #94a3b8;">Project berstatus <strong>Completed</strong> atau Project Jasa yang biaya pengeluarannya telah <strong>Disetujui</strong> akan muncul di sini untuk dilaporkan oleh Lead.</div>
+            <div style="font-size: 12px; color: #94a3b8;">Silakan ubah filter pencarian atau pilih project yang tersedia untuk mengisi laporan & log pengerjaan.</div>
           </div>
         </td>
       </tr>
@@ -111,13 +126,25 @@ function renderProjectReportsTable() {
   }
 
   const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
-  tbody.innerHTML = completedProjects.map(p => {
+  tbody.innerHTML = targetProjects.map(p => {
     const isLead = typeof isUserProjectLead === 'function' ? isUserProjectLead(p.id, activeUser) : true;
+    const isAssigned = typeof isUserAssignedToProject === 'function' ? isUserAssignedToProject(p.id, activeUser) : true;
     const isSvc = p.isService || isProjectService(p);
     const bom = getLinkedProjectBOM(p);
     const report = getLinkedProjectReport(p);
-    const isReported = Boolean(report);
     const bomComponentsCount = bom?.components?.length || 0;
+
+    // Status pelaporan penggunaan barang material aktual
+    const hasMaterialReport = Boolean(report && Array.isArray(report.items) && report.items.length > 0);
+    const isReported = hasMaterialReport || (isSvc && Boolean(report));
+
+    // Hitung status Laporan & Log
+    const reportWorkLogs = Array.isArray(report?.workLogs) && report.workLogs.length > 0 
+      ? report.workLogs 
+      : (Array.isArray(p.workLogs) ? p.workLogs : []);
+    const workLogsCount = reportWorkLogs.length;
+    const reportEntriesCount = Array.isArray(report?.reportEntries) ? report.reportEntries.length : (report?.reportDescription ? 1 : 0);
+    const hasReportInput = Boolean(reportEntriesCount > 0 || workLogsCount > 0);
 
     let returnedItemsCount = 0;
     let totalReturnedUnits = 0;
@@ -193,24 +220,36 @@ function renderProjectReportsTable() {
             </span>
           `}
         </td>
+        <td style="text-align: center;" onclick="event.stopPropagation()">
+          <button type="button" class="btn btn-sm ${hasReportInput ? 'btn-primary' : 'btn-outline'}" 
+            onclick="openProjectReportInputPage('${p.id}')" 
+            title="Buka Formulir 2 Tab: Input Laporan & Log Pengerjaan" 
+            style="font-size: 11px; padding: 4px 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; white-space: nowrap; ${hasReportInput ? 'background: #0284c7; border-color: #0284c7;' : 'color: #0284c7; border-color: #7dd3fc; background: #f0f9ff;'}">
+            <i data-lucide="${hasReportInput ? 'clipboard-check' : 'edit-3'}" style="width: 13px; height: 13px;"></i>
+            <span>${hasReportInput ? `Laporan & Log (${reportEntriesCount} Lap, ${workLogsCount} Log)` : '+ Input Laporan & Log'}</span>
+          </button>
+        </td>
         <td class="text-right" onclick="event.stopPropagation()">
-          <div style="display: inline-flex; gap: 4px; align-items: center; justify-content: flex-end;">
-            ${isReported ? `
-              <button class="btn btn-sm btn-outline" style="color: #0f766e; border-color: #99f6e4; background: #f0fdfa; font-size: 11px; padding: 4px 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;" onclick="viewProjectReportDetail('${p.id}')" title="Lihat Dokumen Laporan">
-                <i data-lucide="file-text" style="width: 13px; height: 13px;"></i> Lihat Laporan
+          <div style="display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: nowrap;">
+            <!-- TOMBOL INPUT BARANG (PENGGUNAAN MATERIAL BOM & PENGEMBALIAN SISA KE MASTER BARANG) -->
+            <button type="button" class="btn btn-sm btn-primary" 
+              style="background: ${isSvc ? '#ea580c' : '#16a34a'}; border-color: ${isSvc ? '#ea580c' : '#16a34a'}; font-size: 11px; padding: 4px 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" 
+              onclick="openProjectReportModal('${p.id}')" 
+              title="Input Penggunaan Barang & Sisa Material">
+              <i data-lucide="${isSvc ? 'clipboard-check' : 'boxes'}" style="width: 13px; height: 13px;"></i>
+              <span>${isSvc ? 'Laporkan Jasa' : (hasMaterialReport ? 'Edit Barang' : 'Input Barang')}</span>
+            </button>
+
+            <!-- TOMBOL LIHAT LAPORAN DOKUMEN CETAK (JIKA SUDAH ADA LAPORAN) -->
+            ${(report || isReported) ? `
+              <button type="button" class="btn btn-sm btn-outline" 
+                style="color: #0f766e; border-color: #99f6e4; background: #f0fdfa; font-size: 11px; padding: 4px 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" 
+                onclick="viewProjectReportDetail('${p.id}')" 
+                title="Lihat Dokumen Laporan Resmi">
+                <i data-lucide="file-text" style="width: 13px; height: 13px;"></i>
+                <span>Lihat Laporan</span>
               </button>
-              ${isLead ? `
-                <button class="btn-icon" style="width: 28px; height: 28px; border-radius: 4px;" title="Edit Laporan" onclick="openProjectReportModal('${p.id}')">
-                  <i data-lucide="edit-3" style="width: 14px; height: 14px;"></i>
-                </button>
-              ` : ''}
-            ` : (isLead ? `
-              <button class="btn btn-sm btn-primary" style="background: ${isSvc ? '#ea580c' : '#16a34a'}; border-color: ${isSvc ? '#ea580c' : '#16a34a'}; font-size: 11px; padding: 4px 10px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;" onclick="openProjectReportModal('${p.id}')" title="Input Hasil Pelaksanaan Project">
-                <i data-lucide="${isSvc ? 'clipboard-check' : 'clipboard-check'}" style="width: 13px; height: 13px;"></i> ${isSvc ? 'Laporkan Hasil Jasa' : 'Input Barang'}
-              </button>
-            ` : `
-              <span class="badge" style="background: #f1f5f9; color: #64748b; font-size: 10.5px; border: 1px solid #cbd5e1;">Menunggu Lead</span>
-            `)}
+            ` : ''}
           </div>
         </td>
       </tr>
@@ -475,8 +514,10 @@ function openProjectReportModal(projectId) {
 
   const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
   const isLead = typeof isUserProjectLead === 'function' ? isUserProjectLead(p.id, activeUser) : true;
-  if (!isLead) {
-    showToast(`⚠️ Hanya akun yang ditugaskan sebagai Lead Project (${escapeHtml(p.projectLead || 'Lead')}) atau Administrator yang berwenang mengisi Laporan Pelaksanaan Project.`, 'warning');
+  const isAssigned = typeof isUserAssignedToProject === 'function' ? isUserAssignedToProject(p.id, activeUser) : true;
+  const canEdit = isLead || isAssigned || !p.projectLead || p.projectLead === 'Belum diassign';
+  if (!canEdit) {
+    showToast(`⚠️ Hanya Lead Project (${escapeHtml(p.projectLead || 'Lead')}), anggota tim yang ditugaskan, atau Administrator yang berwenang mengisi data ini.`, 'warning');
     return;
   }
 
@@ -998,8 +1039,10 @@ async function submitProjectReport(event, projectId) {
 
   const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
   const isLead = typeof isUserProjectLead === 'function' ? isUserProjectLead(projectId, activeUser) : true;
-  if (!isLead) {
-    showToast(`⚠️ Hanya Lead Project (${escapeHtml(p.projectLead || 'Lead Project')}) atau Administrator yang berwenang menyimpan Laporan Project.`, 'warning');
+  const isAssigned = typeof isUserAssignedToProject === 'function' ? isUserAssignedToProject(projectId, activeUser) : true;
+  const canEdit = isLead || isAssigned || !p.projectLead || p.projectLead === 'Belum diassign';
+  if (!canEdit) {
+    showToast(`⚠️ Hanya Lead Project (${escapeHtml(p.projectLead || 'Lead Project')}), anggota tim yang ditugaskan, atau Administrator yang berwenang menyimpan Laporan Project.`, 'warning');
     return;
   }
 
@@ -1776,6 +1819,97 @@ function viewProjectReportDetail(identifier) {
         </table>
       </div>
 
+      ${(Array.isArray(report.reportEntries) && report.reportEntries.length > 0) ? `
+        <div style="margin-bottom: 20px;">
+          <h4 style="font-size: 13px; font-weight: 800; color: #0f172a; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="archive" style="width: 14px; height: 14px; color: #4f46e5;"></i>
+            <span>Riwayat Laporan & Dokumen Bukti (${report.reportEntries.length} Laporan)</span>
+          </h4>
+          <table class="data-table" style="width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; font-size: 11.5px;">
+            <thead>
+              <tr style="background: #f1f5f9; border-bottom: 1px solid #cbd5e1;">
+                <th style="width: 35px; text-align: center; border: 1px solid #cbd5e1; padding: 6px;">No</th>
+                <th style="width: 110px; border: 1px solid #cbd5e1; padding: 6px;">Tanggal</th>
+                <th style="border: 1px solid #cbd5e1; padding: 6px;">Deskripsi Laporan</th>
+                <th style="width: 250px; border: 1px solid #cbd5e1; padding: 6px;">Bukti Dokumen & Foto</th>
+                <th style="width: 130px; border: 1px solid #cbd5e1; padding: 6px;">Pelapor (PIC)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${report.reportEntries.map((re, idx) => `
+                <tr>
+                  <td style="text-align: center; border: 1px solid #cbd5e1; padding: 6px;">${idx + 1}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; font-weight: 600;">${escapeHtml(re.date || '-')}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; white-space: pre-wrap; color: #0f172a; line-height: 1.5;">${escapeHtml(re.description || '-')}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px;">
+                    ${(Array.isArray(re.attachments) && re.attachments.length > 0) 
+                      ? re.attachments.map(att => `<div style="font-size: 11px; color: #2563eb; margin-bottom: 2px;">📎 ${escapeHtml(att.name)}</div>`).join('')
+                      : '<span class="text-muted font-xs">-</span>'}
+                  </td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; color: #475569;">${escapeHtml(re.author || '-')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ((report.reportDescription || report.overallDescription) ? `
+        <div style="margin-bottom: 20px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 14px; font-size: 12px;">
+          <div style="font-weight: 700; color: #1e293b; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="align-left" style="width: 14px; height: 14px; color: #4f46e5;"></i>
+            <span>Deskripsi Pelaksanaan Project:</span>
+          </div>
+          <div style="color: #334155; line-height: 1.6; white-space: pre-wrap;">${escapeHtml(report.reportDescription || report.overallDescription)}</div>
+        </div>
+      ` : '')}
+
+      ${(Array.isArray(report.workLogs) && report.workLogs.length > 0) ? `
+        <div style="margin-bottom: 20px;">
+          <h4 style="font-size: 13px; font-weight: 800; color: #0f172a; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="calendar-check" style="width: 14px; height: 14px; color: #0284c7;"></i>
+            <span>Riwayat Log Pengerjaan Project (${report.workLogs.length} Entri Log)</span>
+          </h4>
+          <table class="data-table" style="width: 100%; border-collapse: collapse; border: 1px solid #cbd5e1; font-size: 11.5px;">
+            <thead>
+              <tr style="background: #f1f5f9; border-bottom: 1px solid #cbd5e1;">
+                <th style="width: 35px; text-align: center; border: 1px solid #cbd5e1; padding: 6px;">No</th>
+                <th style="width: 110px; border: 1px solid #cbd5e1; padding: 6px;">Tanggal</th>
+                <th style="border: 1px solid #cbd5e1; padding: 6px;">Pekerjaan</th>
+                <th style="border: 1px solid #cbd5e1; padding: 6px;">Hasil</th>
+                <th style="border: 1px solid #cbd5e1; padding: 6px;">Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${report.workLogs.map((l, i) => `
+                <tr>
+                  <td style="text-align: center; border: 1px solid #cbd5e1; padding: 6px;">${i + 1}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; font-weight: 600;">${escapeHtml(l.date || '-')}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; font-weight: 600; color: #0f172a;">${escapeHtml(l.work || '-')}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; color: #16a34a; font-weight: 600;">${escapeHtml(l.result || '-')}</td>
+                  <td style="border: 1px solid #cbd5e1; padding: 6px; color: #475569;">${escapeHtml(l.notes || '-')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : ''}
+
+      ${(!report.reportEntries && Array.isArray(report.attachments) && report.attachments.length > 0) ? `
+        <div style="margin-bottom: 20px;">
+          <h4 style="font-size: 13px; font-weight: 800; color: #0f172a; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="paperclip" style="width: 14px; height: 14px; color: #0284c7;"></i>
+            <span>Dokumen Bukti & Foto Terlampir (${report.attachments.length} File)</span>
+          </h4>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            ${report.attachments.map(att => `
+              <div style="padding: 6px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; display: inline-flex; align-items: center; gap: 6px;">
+                <i data-lucide="${(att.type && att.type.startsWith('image/')) ? 'image' : 'file-text'}" style="width: 13px; height: 13px; color: #4f46e5;"></i>
+                <span style="font-weight: 600; color: #1e293b;">${escapeHtml(att.name)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
       ${report.notes ? `
         <div style="margin-bottom: 20px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 14px; font-size: 12px;">
           <div style="font-weight: 700; color: #334155; margin-bottom: 4px;">Catatan Pelaksanaan & Hasil Uji:</div>
@@ -1813,3 +1947,798 @@ function viewProjectReportDetail(identifier) {
   openModal('preview-modal');
   if (window.lucide) lucide.createIcons();
 }
+
+// =============================================================
+// STATE & FUNCTIONS UNTUK INPUT LAPORAN (2 TAB: LAPORAN & LOG)
+// =============================================================
+let currentActiveReportProjectId = null;
+let currentReportEntries = []; // Array of { id, date, description, attachments, author, createdAt }
+let currentStagedAttachments = []; // Array of files currently selected in form Tab 1
+let currentWorkLogs = []; // Array of { id, date, work, result, notes, author, createdAt }
+let currentActiveReportTab = 'laporan';
+
+function openProjectReportInputPage(projectId) {
+  const p = (state.projects || []).find(proj => proj.id === projectId);
+  if (!p) {
+    if (typeof showToast === 'function') showToast('Project tidak ditemukan.', 'error');
+    return;
+  }
+
+  currentActiveReportProjectId = projectId;
+  const rep = getLinkedProjectReport(p);
+  const isSvc = p.isService || isProjectService(p);
+
+  // 1. Populate Banner UI
+  const elId = document.getElementById('pri-project-id');
+  const elName = document.getElementById('pri-project-name');
+  const elCust = document.getElementById('pri-customer-name');
+  const elLead = document.getElementById('pri-project-lead');
+  const elDue = document.getElementById('pri-project-due-date');
+  const elBadgeStatus = document.getElementById('pri-project-badge-status');
+  const elBadgeType = document.getElementById('pri-project-badge-type');
+
+  if (elId) elId.textContent = p.id;
+  if (elName) elName.textContent = p.projectName || 'Project UBM';
+  if (elCust) elCust.textContent = p.customerName || '-';
+  if (elLead) elLead.textContent = `${p.projectLead || 'Belum diassign'} (${p.department || (isSvc ? 'Operasional Jasa' : 'Engineering')})`;
+  if (elDue) elDue.textContent = p.dueDate || p.endDate || '-';
+  
+  if (elBadgeStatus) {
+    elBadgeStatus.textContent = p.status || 'Active';
+    elBadgeStatus.className = 'badge ' + (p.status === 'Completed' ? 'badge-success' : 'badge-primary');
+  }
+  if (elBadgeType) {
+    if (isSvc) {
+      elBadgeType.style.display = 'inline-block';
+      elBadgeType.textContent = '🛠️ Jasa / Non-BOM';
+      elBadgeType.style.background = '#fff7ed';
+      elBadgeType.style.color = '#c2410c';
+    } else {
+      elBadgeType.style.display = 'none';
+    }
+  }
+
+  // 2. Populate Tab 1: Form & Tabel Riwayat Laporan
+  const reportDateInput = document.getElementById('pri-report-date');
+  const descInput = document.getElementById('pri-report-description');
+  if (reportDateInput) reportDateInput.value = new Date().toISOString().split('T')[0];
+  if (descInput) descInput.value = '';
+  currentStagedAttachments = [];
+  renderStagedAttachments();
+
+  // Load saved report entries
+  if (rep && Array.isArray(rep.reportEntries) && rep.reportEntries.length > 0) {
+    currentReportEntries = JSON.parse(JSON.stringify(rep.reportEntries));
+  } else if (rep && (rep.reportDescription || (Array.isArray(rep.attachments) && rep.attachments.length > 0))) {
+    // Sintesiskan entri dari data laporan sebelumnya jika belum dalam format array
+    currentReportEntries = [{
+      id: 'rep-entry-' + (rep.id || Date.now()),
+      date: rep.reportDate || (p.dueDate || new Date().toISOString().split('T')[0]),
+      description: rep.reportDescription || rep.overallDescription || 'Laporan pelaksanaan project',
+      attachments: Array.isArray(rep.attachments) ? JSON.parse(JSON.stringify(rep.attachments)) : [],
+      author: rep.reporterName || rep.author || p.projectLead || 'PIC Project',
+      createdAt: rep.createdAt || new Date().toISOString()
+    }];
+  } else {
+    currentReportEntries = [];
+  }
+  renderProjectReportEntriesTable();
+
+  // 3. Populate Tab 2: Form & Tabel Log Pengerjaan
+  const dateInput = document.getElementById('pri-log-date');
+  const workInput = document.getElementById('pri-log-work');
+  const resultInput = document.getElementById('pri-log-result');
+  const notesInput = document.getElementById('pri-log-notes');
+
+  if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
+  if (workInput) workInput.value = '';
+  if (resultInput) resultInput.value = '';
+  if (notesInput) notesInput.value = '';
+
+  if (rep && Array.isArray(rep.workLogs) && rep.workLogs.length > 0) {
+    currentWorkLogs = JSON.parse(JSON.stringify(rep.workLogs));
+  } else if (Array.isArray(p.workLogs) && p.workLogs.length > 0) {
+    currentWorkLogs = JSON.parse(JSON.stringify(p.workLogs));
+  } else {
+    currentWorkLogs = [];
+  }
+  renderProjectWorkLogsTable();
+
+  // 4. Default ke Tab 1 (Laporan)
+  switchProjectReportInputTab('laporan');
+
+  // 5. Navigate to view
+  if (typeof navigateTo === 'function') {
+    navigateTo('project-report-input');
+  }
+
+  // Setup drag & drop dropzone listeners
+  initProjectReportDropzone();
+
+  if (window.lucide) lucide.createIcons();
+}
+
+function switchProjectReportInputTab(tabName) {
+  currentActiveReportTab = tabName;
+  const btnLaporan = document.getElementById('pri-tab-btn-laporan');
+  const btnLog = document.getElementById('pri-tab-btn-log');
+  const paneLaporan = document.getElementById('pri-tab-content-laporan');
+  const paneLog = document.getElementById('pri-tab-content-log');
+
+  if (tabName === 'laporan') {
+    if (btnLaporan) btnLaporan.classList.add('active');
+    if (btnLog) btnLog.classList.remove('active');
+    if (paneLaporan) paneLaporan.style.display = 'block';
+    if (paneLog) paneLog.style.display = 'none';
+  } else {
+    if (btnLaporan) btnLaporan.classList.remove('active');
+    if (btnLog) btnLog.classList.add('active');
+    if (paneLaporan) paneLaporan.style.display = 'none';
+    if (paneLog) paneLog.style.display = 'block';
+  }
+
+  if (window.lucide) lucide.createIcons();
+}
+
+function initProjectReportDropzone() {
+  const dropzone = document.getElementById('pri-dropzone');
+  if (!dropzone || dropzone._hasDropzoneInit) return;
+  dropzone._hasDropzoneInit = true;
+
+  ['dragenter', 'dragover'].forEach(eventName => {
+    dropzone.addEventListener(eventName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.style.borderColor = '#4f46e5';
+      dropzone.style.background = '#eef2ff';
+    }, false);
+  });
+
+  ['dragleave', 'drop'].forEach(eventName => {
+    dropzone.addEventListener(eventName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.style.borderColor = '#cbd5e1';
+      dropzone.style.background = '#f8fafc';
+    }, false);
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    const dt = e.dataTransfer;
+    const files = dt.files;
+    if (files && files.length > 0) {
+      handleProjectReportFilesSelected(files);
+    }
+  }, false);
+}
+
+async function handleProjectReportFilesSelected(fileList) {
+  if (!fileList || fileList.length === 0) return;
+  const files = Array.from(fileList);
+
+  for (const file of files) {
+    if (file.size > 8 * 1024 * 1024) {
+      if (typeof showToast === 'function') {
+        showToast(`File "${file.name}" terlalu besar (maksimal 8MB).`, 'warning');
+      }
+      continue;
+    }
+
+    try {
+      let dataUrl = '';
+      if (file.type && file.type.startsWith('image/')) {
+        dataUrl = typeof window.compressEvidenceImage === 'function'
+          ? await window.compressEvidenceImage(file, 1280, 1280, 0.82)
+          : await readFileAsDataUrl(file);
+      } else {
+        dataUrl = await readFileAsDataUrl(file);
+      }
+
+      const attItem = {
+        id: 'att-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),
+        name: file.name,
+        size: file.size,
+        type: file.type || 'application/octet-stream',
+        dataUrl: dataUrl,
+        uploadedAt: new Date().toISOString()
+      };
+
+      currentStagedAttachments.push(attItem);
+    } catch (err) {
+      console.error('Gagal membaca file lampiran:', file.name, err);
+      if (typeof showToast === 'function') {
+        showToast(`Gagal memproses file "${file.name}".`, 'error');
+      }
+    }
+  }
+
+  const fileInput = document.getElementById('pri-file-input');
+  if (fileInput) fileInput.value = '';
+
+  renderStagedAttachments();
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => resolve(e.target.result);
+    reader.onerror = (e) => reject(e);
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderStagedAttachments() {
+  const wrapper = document.getElementById('pri-staged-attachments-wrapper');
+  const container = document.getElementById('pri-staged-attachments-list');
+  const countText = document.getElementById('pri-staged-count-text');
+
+  const count = currentStagedAttachments.length;
+  if (countText) countText.textContent = count;
+  if (wrapper) wrapper.style.display = count > 0 ? 'block' : 'none';
+
+  if (!container) return;
+
+  container.innerHTML = currentStagedAttachments.map((att) => {
+    const isImg = att.type && att.type.startsWith('image/');
+    const isPdf = att.type === 'application/pdf' || att.name.toLowerCase().endsWith('.pdf');
+    const isDoc = att.name.toLowerCase().endsWith('.doc') || att.name.toLowerCase().endsWith('.docx');
+    const isXls = att.name.toLowerCase().endsWith('.xls') || att.name.toLowerCase().endsWith('.xlsx') || att.name.toLowerCase().endsWith('.csv');
+
+    let iconName = 'file-text';
+    let iconColor = '#64748b';
+    let iconBg = '#f1f5f9';
+
+    if (isImg) {
+      iconName = 'image';
+      iconColor = '#0284c7';
+      iconBg = '#e0f2fe';
+    } else if (isPdf) {
+      iconName = 'file-text';
+      iconColor = '#dc2626';
+      iconBg = '#fee2e2';
+    } else if (isDoc) {
+      iconName = 'file-type-2';
+      iconColor = '#2563eb';
+      iconBg = '#dbeafe';
+    } else if (isXls) {
+      iconName = 'table';
+      iconColor = '#16a34a';
+      iconBg = '#dcfce7';
+    }
+
+    const sizeStr = att.size ? formatFileSize(att.size) : 'Lampiran';
+
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px;">
+        <div style="display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1;">
+          ${isImg && att.dataUrl ? `
+            <img src="${att.dataUrl}" alt="${escapeHtml(att.name)}" style="width: 28px; height: 28px; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; flex-shrink: 0;">
+          ` : `
+            <div style="width: 28px; height: 28px; border-radius: 4px; background: ${iconBg}; color: ${iconColor}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <i data-lucide="${iconName}" style="width: 14px; height: 14px;"></i>
+            </div>
+          `}
+          <div style="min-width: 0; flex: 1;">
+            <div style="font-size: 11px; font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(att.name)}">
+              ${escapeHtml(att.name)}
+            </div>
+            <div style="font-size: 9.5px; color: #64748b;">${sizeStr}</div>
+          </div>
+        </div>
+        <button type="button" class="btn-icon" onclick="removeStagedAttachment('${att.id}')" title="Hapus" style="width: 22px; height: 22px; border-radius: 3px; color: #ef4444; background: #fee2e2; border: none; cursor: pointer;">
+          <i data-lucide="x" style="width: 12px; height: 12px;"></i>
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  if (window.lucide) lucide.createIcons();
+}
+
+function removeStagedAttachment(attId) {
+  currentStagedAttachments = currentStagedAttachments.filter(a => a.id !== attId);
+  renderStagedAttachments();
+}
+
+function clearAllStagedAttachments() {
+  currentStagedAttachments = [];
+  renderStagedAttachments();
+}
+
+// -------------------------------------------------------------
+// TAB 1: LOGIKA TAMBAH ENTRI LAPORAN & TABEL LAPORAN TERSIMPAN
+// -------------------------------------------------------------
+function addProjectReportEntryRow() {
+  const dateInput = document.getElementById('pri-report-date');
+  const descInput = document.getElementById('pri-report-description');
+
+  const reportDate = dateInput?.value || new Date().toISOString().split('T')[0];
+  const descText = (descInput?.value || '').trim();
+
+  if (!descText && currentStagedAttachments.length === 0) {
+    if (typeof showToast === 'function') {
+      showToast('Harap isi deskripsi laporan atau lampirkan minimal 1 dokumen/foto bukti.', 'warning');
+    }
+    if (descInput) descInput.focus();
+    return;
+  }
+
+  const p = (state.projects || []).find(proj => proj.id === currentActiveReportProjectId);
+  const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
+
+  const newEntry = {
+    id: 'rep-entry-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),
+    date: reportDate,
+    description: descText,
+    attachments: [...currentStagedAttachments],
+    author: activeUser?.name || p?.projectLead || 'PIC Project',
+    createdAt: new Date().toISOString()
+  };
+
+  currentReportEntries.unshift(newEntry);
+
+  // Reset form input
+  if (descInput) descInput.value = '';
+  currentStagedAttachments = [];
+  renderStagedAttachments();
+  renderProjectReportEntriesTable();
+
+  if (typeof showToast === 'function') {
+    showToast('Laporan berhasil ditambahkan ke tabel riwayat.', 'success');
+  }
+}
+
+function removeProjectReportEntryRow(entryId) {
+  if (confirm('Hapus entri laporan ini?')) {
+    currentReportEntries = currentReportEntries.filter(r => r.id !== entryId);
+    renderProjectReportEntriesTable();
+  }
+}
+
+function renderProjectReportEntriesTable() {
+  const tbody = document.getElementById('table-pri-reports-body');
+  const badgeCount = document.getElementById('pri-badge-reports-count') || document.getElementById('pri-badge-files-count');
+  const badgeSummary = document.getElementById('pri-reports-count-badge');
+
+  const count = currentReportEntries.length;
+  if (badgeCount) badgeCount.textContent = `${count} Laporan`;
+  if (badgeSummary) badgeSummary.textContent = `${count} Laporan Tersimpan`;
+
+  if (!tbody) return;
+
+  if (count === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center text-muted" style="padding: 32px 16px;">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
+            <i data-lucide="file-x" style="width: 28px; height: 28px; color: #94a3b8;"></i>
+            <div style="font-weight: 700; color: #475569; font-size: 13px;">Belum Ada Laporan & Bukti Dokumen Tersimpan</div>
+            <div style="font-size: 11.5px; color: #94a3b8;">Silakan isi formulir di atas lalu klik tombol <strong>+ Tambah ke Daftar Laporan</strong> untuk mencatat laporan project.</div>
+          </div>
+        </td>
+      </tr>
+    `;
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+
+  tbody.innerHTML = currentReportEntries.map((item, idx) => {
+    const hasAttachments = Array.isArray(item.attachments) && item.attachments.length > 0;
+
+    return `
+      <tr style="transition: background-color 0.15s ease;">
+        <td style="text-align: center; font-size: 11.5px; color: #64748b; font-weight: 600;">${idx + 1}</td>
+        <td style="font-size: 12px; font-weight: 700; color: #1e293b; white-space: nowrap;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="calendar" style="width: 12px; height: 12px; color: #4f46e5;"></i>
+            <span>${item.date || '-'}</span>
+          </div>
+        </td>
+        <td style="font-size: 12.5px; color: #0f172a; line-height: 1.5; white-space: pre-wrap;">
+          ${escapeHtml(item.description || '-')}
+        </td>
+        <td>
+          ${hasAttachments ? `
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              ${item.attachments.map(att => {
+                const isImg = att.type && att.type.startsWith('image/');
+                const isPdf = att.type === 'application/pdf' || (att.name && att.name.toLowerCase().endsWith('.pdf'));
+                let icon = isImg ? 'image' : (isPdf ? 'file-text' : 'paperclip');
+                let color = isImg ? '#0284c7' : (isPdf ? '#dc2626' : '#4f46e5');
+                const sizeStr = att.size ? formatFileSize(att.size) : '';
+
+                return `
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px;">
+                    <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
+                      <i data-lucide="${icon}" style="width: 12px; height: 12px; color: ${color}; flex-shrink: 0;"></i>
+                      <span style="font-size: 11px; font-weight: 600; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(att.name)}">
+                        ${escapeHtml(att.name)}
+                      </span>
+                      ${sizeStr ? `<span style="font-size: 9.5px; color: #94a3b8;">(${sizeStr})</span>` : ''}
+                    </div>
+                    <button type="button" class="btn-icon" onclick="previewDirectAttachment('${att.id}', '${item.id}')" title="Buka / Preview" style="width: 22px; height: 22px; border-radius: 3px; color: #4f46e5; background: #eef2ff; border: none; cursor: pointer; flex-shrink: 0;">
+                      <i data-lucide="eye" style="width: 11px; height: 11px;"></i>
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : '<span class="text-muted font-xs font-italic">Tidak ada file terlampir</span>'}
+        </td>
+        <td style="font-size: 11.5px; color: #475569; line-height: 1.4;">
+          <div style="font-weight: 600; color: #1e293b;">${escapeHtml(item.author || '-')}</div>
+        </td>
+        <td style="text-align: center;">
+          <button type="button" class="btn-icon" onclick="removeProjectReportEntryRow('${item.id}')" title="Hapus Entri Laporan Ini" style="width: 28px; height: 28px; border-radius: 4px; color: #ef4444; background: #fee2e2; border: none; cursor: pointer;">
+            <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  if (window.lucide) lucide.createIcons();
+}
+
+function previewDirectAttachment(attId, reportEntryId) {
+  let att = null;
+  if (reportEntryId) {
+    const entry = currentReportEntries.find(r => r.id === reportEntryId);
+    if (entry && Array.isArray(entry.attachments)) {
+      att = entry.attachments.find(a => a.id === attId);
+    }
+  }
+  if (!att) {
+    att = currentStagedAttachments.find(a => a.id === attId);
+  }
+  if (!att || !att.dataUrl) return;
+
+  const isImg = att.type && att.type.startsWith('image/');
+  if (isImg) {
+    const w = window.open('', '_blank');
+    if (w) {
+      w.document.write(`
+        <html>
+          <head><title>${escapeHtml(att.name)}</title><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+          <body style="margin: 0; background: #0f172a; display: flex; align-items: center; justify-content: center; min-height: 100vh;">
+            <img src="${att.dataUrl}" style="max-width: 95%; max-height: 95vh; object-fit: contain; box-shadow: 0 4px 20px rgba(0,0,0,0.5); border-radius: 6px;">
+          </body>
+        </html>
+      `);
+      w.document.close();
+    }
+  } else {
+    const downloadLink = document.createElement('a');
+    downloadLink.href = att.dataUrl;
+    downloadLink.download = att.name;
+    document.body.appendChild(downloadLink);
+    downloadLink.click();
+    document.body.removeChild(downloadLink);
+  }
+}
+
+function previewProjectReportAttachment(attId) {
+  previewDirectAttachment(attId);
+}
+
+function formatFileSize(bytes) {
+  if (!bytes || bytes === 0) return '0 B';
+  const k = 1024;
+  const sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+}
+
+// -------------------------------------------------------------
+// TAB 2: LOG PENGERJAAN PROJECT
+// -------------------------------------------------------------
+function addProjectWorkLogRow() {
+  const dateInput = document.getElementById('pri-log-date');
+  const workInput = document.getElementById('pri-log-work');
+  const resultInput = document.getElementById('pri-log-result');
+  const notesInput = document.getElementById('pri-log-notes');
+
+  const logDate = dateInput?.value || new Date().toISOString().split('T')[0];
+  const workText = (workInput?.value || '').trim();
+  const resultText = (resultInput?.value || '').trim();
+  const notesText = (notesInput?.value || '').trim();
+
+  if (!workText) {
+    if (typeof showToast === 'function') showToast('Harap isi kolom Pekerjaan / Aktivitas.', 'warning');
+    if (workInput) workInput.focus();
+    return;
+  }
+
+  if (!resultText) {
+    if (typeof showToast === 'function') showToast('Harap isi kolom Hasil / Output pengerjaan.', 'warning');
+    if (resultInput) resultInput.focus();
+    return;
+  }
+
+  const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
+  const newLog = {
+    id: 'log-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),
+    date: logDate,
+    work: workText,
+    result: resultText,
+    notes: notesText,
+    author: activeUser?.name || 'PIC Project',
+    createdAt: new Date().toISOString()
+  };
+
+  currentWorkLogs.unshift(newLog);
+
+  // Reset form input
+  if (workInput) workInput.value = '';
+  if (resultInput) resultInput.value = '';
+  if (notesInput) notesInput.value = '';
+  if (workInput) workInput.focus();
+
+  renderProjectWorkLogsTable();
+  if (typeof showToast === 'function') showToast('Entri log berhasil ditambahkan ke daftar.', 'success');
+}
+
+function removeProjectWorkLogRow(logId) {
+  currentWorkLogs = currentWorkLogs.filter(l => l.id !== logId);
+  renderProjectWorkLogsTable();
+}
+
+function renderProjectWorkLogsTable() {
+  const tbody = document.getElementById('table-pri-logs-body');
+  const badgeCount = document.getElementById('pri-badge-logs-count');
+  const badgeSummary = document.getElementById('pri-logs-count-badge');
+
+  const count = currentWorkLogs.length;
+  if (badgeCount) badgeCount.textContent = `${count} Log`;
+  if (badgeSummary) badgeSummary.textContent = `${count} Entri Log`;
+
+  if (!tbody) return;
+
+  if (count === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="6" class="text-center text-muted" style="padding: 32px 16px;">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
+            <i data-lucide="calendar-x" style="width: 28px; height: 28px; color: #94a3b8;"></i>
+            <div style="font-weight: 700; color: #475569; font-size: 13px;">Belum Ada Entri Log Pengerjaan</div>
+            <div style="font-size: 11.5px; color: #94a3b8;">Silakan isi formulir di atas lalu klik tombol <strong>+ Tambah Log</strong> untuk mencatat aktivitas harian.</div>
+          </div>
+        </td>
+      </tr>
+    `;
+    if (window.lucide) lucide.createIcons();
+    return;
+  }
+
+  tbody.innerHTML = currentWorkLogs.map((item, idx) => {
+    return `
+      <tr style="transition: background-color 0.15s ease;">
+        <td style="text-align: center; font-size: 11.5px; color: #64748b; font-weight: 600;">${idx + 1}</td>
+        <td style="font-size: 12px; font-weight: 700; color: #1e293b; white-space: nowrap;">
+          <div style="display: flex; align-items: center; gap: 5px;">
+            <i data-lucide="calendar" style="width: 12px; height: 12px; color: #0284c7;"></i>
+            <span>${item.date || '-'}</span>
+          </div>
+        </td>
+        <td style="font-size: 12.5px; color: #0f172a; font-weight: 600; line-height: 1.4;">
+          ${escapeHtml(item.work || '-')}
+        </td>
+        <td style="font-size: 12px; color: #15803d; font-weight: 600; line-height: 1.4;">
+          <div style="display: flex; align-items: flex-start; gap: 5px;">
+            <i data-lucide="check-circle" style="width: 13px; height: 13px; color: #16a34a; flex-shrink: 0; margin-top: 2px;"></i>
+            <span>${escapeHtml(item.result || '-')}</span>
+          </div>
+        </td>
+        <td style="font-size: 11.5px; color: #475569; line-height: 1.4;">
+          ${escapeHtml(item.notes || '-')}
+          ${item.author ? `<div style="font-size: 10px; color: #94a3b8; margin-top: 2px;">Oleh: ${escapeHtml(item.author)}</div>` : ''}
+        </td>
+        <td style="text-align: center;">
+          <button type="button" class="btn-icon" onclick="removeProjectWorkLogRow('${item.id}')" title="Hapus Entri Log Ini" style="width: 28px; height: 28px; border-radius: 4px; color: #ef4444; background: #fee2e2; border: none; cursor: pointer;">
+            <i data-lucide="trash-2" style="width: 13px; height: 13px;"></i>
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  if (window.lucide) lucide.createIcons();
+}
+
+// -------------------------------------------------------------
+// SIMPAN LAPORAN & LOG KE DATABASE (SUPABASE & LOCAL STATE)
+// -------------------------------------------------------------
+async function saveProjectReportInput() {
+  if (!currentActiveReportProjectId) {
+    if (typeof showToast === 'function') showToast('Pilih project terlebih dahulu.', 'error');
+    return;
+  }
+
+  const p = (state.projects || []).find(proj => proj.id === currentActiveReportProjectId);
+  if (!p) {
+    if (typeof showToast === 'function') showToast('Project tidak valid.', 'error');
+    return;
+  }
+
+  const dateInput = document.getElementById('pri-report-date');
+  const descInput = document.getElementById('pri-report-description');
+  const reportDate = dateInput?.value || new Date().toISOString().split('T')[0];
+  const pendingDesc = (descInput?.value || '').trim();
+
+  // Jika user mengetikkan deskripsi atau memiliki file staged tanpa mengklik "+ Tambah ke Daftar Laporan",
+  // otomatis masukkan ke tabel laporan terlebih dahulu sebelum simpan
+  if (pendingDesc || currentStagedAttachments.length > 0) {
+    const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
+    const autoEntry = {
+      id: 'rep-entry-' + Date.now() + '-' + Math.random().toString(36).substr(2, 6),
+      date: reportDate,
+      description: pendingDesc,
+      attachments: [...currentStagedAttachments],
+      author: activeUser?.name || p.projectLead || 'PIC Project',
+      createdAt: new Date().toISOString()
+    };
+    currentReportEntries.unshift(autoEntry);
+    if (descInput) descInput.value = '';
+    currentStagedAttachments = [];
+    renderStagedAttachments();
+    renderProjectReportEntriesTable();
+  }
+
+  // Validasi: Minimal ada 1 laporan tersimpan ATAU minimal 1 log pengerjaan
+  if (currentReportEntries.length === 0 && currentWorkLogs.length === 0) {
+    if (typeof showToast === 'function') {
+      showToast('Harap masukkan minimal 1 laporan & dokumen bukti, atau 1 entri log pengerjaan.', 'warning');
+    }
+    if (descInput) descInput.focus();
+    return;
+  }
+
+  const btnSaveTop = document.getElementById('pri-btn-save-top');
+  const btnSaveBottom = document.getElementById('pri-btn-save-bottom');
+  const origTopText = btnSaveTop ? btnSaveTop.innerHTML : '';
+  const origBottomText = btnSaveBottom ? btnSaveBottom.innerHTML : '';
+
+  if (btnSaveTop) {
+    btnSaveTop.disabled = true;
+    btnSaveTop.innerHTML = '<i data-lucide="loader" class="spin"></i> Menyimpan...';
+  }
+  if (btnSaveBottom) {
+    btnSaveBottom.disabled = true;
+    btnSaveBottom.innerHTML = '<i data-lucide="loader" class="spin"></i> Menyimpan...';
+  }
+
+  const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
+  const existingReport = getLinkedProjectReport(p);
+  const isSvc = p.isService || isProjectService(p);
+
+  // Kumpulkan seluruh lampiran file dari semua entri laporan
+  const allAttachments = currentReportEntries.flatMap(r => Array.isArray(r.attachments) ? r.attachments : []);
+  const combinedDescription = currentReportEntries.map(r => r.description).filter(Boolean).join('\n\n');
+
+  const reportPayload = {
+    id: existingReport?.id || `REP-${p.id}`,
+    projectId: p.id,
+    orderId: p.orderId || p.id,
+    projectName: p.projectName || 'Project UBM',
+    customerName: p.customerName || '-',
+    reportDate: currentReportEntries[0]?.date || existingReport?.reportDate || new Date().toISOString().split('T')[0],
+    reporterName: activeUser?.name || p.projectLead || 'PIC Project',
+    author: activeUser?.name || p.projectLead || 'PIC Project',
+    status: existingReport?.status || (isSvc ? 'Completed' : (p.status || 'Completed')),
+    isServiceReport: isSvc,
+    items: existingReport?.items || [],
+    actualMaterials: existingReport?.actualMaterials || [],
+    returnedMaterials: existingReport?.returnedMaterials || [],
+    evidenceDocs: existingReport?.evidenceDocs || [],
+    reportDescription: currentReportEntries[0]?.description || combinedDescription,
+    overallDescription: combinedDescription,
+    attachments: allAttachments,
+    reportEntries: currentReportEntries,
+    workLogs: currentWorkLogs,
+    notes: existingReport?.notes || '',
+    createdAt: existingReport?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  try {
+    // 1. Simpan ke resource project_reports (Supabase & backend)
+    const reportUrl = existingReport?.id ? `/api/project_reports/${existingReport.id}` : '/api/project_reports';
+    const reportMethod = existingReport?.id ? 'PUT' : 'POST';
+
+    const resp = await fetch(reportUrl, {
+      method: reportMethod,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(reportPayload)
+    });
+
+    if (!resp.ok) {
+      console.warn('Gagal menyimpan project_reports via API, fallback simpan lokal & projects');
+    }
+
+    // 2. Simpan referensi laporan & workLogs pada resource projects
+    p.actualUsageReport = reportPayload;
+    p.workLogs = currentWorkLogs;
+
+    if (p.id) {
+      await fetch(`/api/projects/${p.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...p,
+          actualUsageReport: reportPayload,
+          workLogs: currentWorkLogs
+        })
+      }).catch(e => console.warn('Error updating projects with workLogs:', e));
+    }
+
+    // 3. Update local state.project_reports
+    state.project_reports = state.project_reports || [];
+    const repIdx = state.project_reports.findIndex(r => r.id === reportPayload.id || r.projectId === p.id);
+    if (repIdx >= 0) {
+      state.project_reports[repIdx] = reportPayload;
+    } else {
+      state.project_reports.push(reportPayload);
+    }
+
+    // 4. Update local state.projects
+    const prjIdx = (state.projects || []).findIndex(proj => proj.id === p.id);
+    if (prjIdx >= 0) {
+      state.projects[prjIdx].actualUsageReport = reportPayload;
+      state.projects[prjIdx].workLogs = currentWorkLogs;
+    }
+
+    if (typeof showToast === 'function') {
+      showToast('Laporan & Log pengerjaan project berhasil disimpan ke database!', 'success');
+    }
+
+    // Refresh tabel laporan utama & tabel di kedua tab
+    renderProjectReportsTable();
+    renderProjectReportEntriesTable();
+    renderProjectWorkLogsTable();
+
+  } catch (err) {
+    console.error('Error saat menyimpan laporan & log project:', err);
+    if (typeof showToast === 'function') {
+      showToast('Terjadi kesalahan saat menyimpan data: ' + (err.message || 'Error jaringan'), 'error');
+    }
+  } finally {
+    if (btnSaveTop) {
+      btnSaveTop.disabled = false;
+      btnSaveTop.innerHTML = origTopText;
+    }
+    if (btnSaveBottom) {
+      btnSaveBottom.disabled = false;
+      btnSaveBottom.innerHTML = origBottomText;
+    }
+    if (window.lucide) lucide.createIcons();
+  }
+}
+
+function navigateBackFromProjectReportInput() {
+  if (typeof navigateTo === 'function') {
+    navigateTo('project-reports');
+  }
+  renderProjectReportsTable();
+}
+
+// Expose functions to window
+window.renderProjectReportsTable = renderProjectReportsTable;
+window.filterProjectReportsTable = filterProjectReportsTable;
+window.openProjectReportInputPage = openProjectReportInputPage;
+window.switchProjectReportInputTab = switchProjectReportInputTab;
+window.initProjectReportDropzone = initProjectReportDropzone;
+window.handleProjectReportFilesSelected = handleProjectReportFilesSelected;
+window.renderStagedAttachments = renderStagedAttachments;
+window.removeStagedAttachment = removeStagedAttachment;
+window.clearAllStagedAttachments = clearAllStagedAttachments;
+window.addProjectReportEntryRow = addProjectReportEntryRow;
+window.removeProjectReportEntryRow = removeProjectReportEntryRow;
+window.renderProjectReportEntriesTable = renderProjectReportEntriesTable;
+window.previewDirectAttachment = previewDirectAttachment;
+window.previewProjectReportAttachment = previewProjectReportAttachment;
+window.addProjectWorkLogRow = addProjectWorkLogRow;
+window.removeProjectWorkLogRow = removeProjectWorkLogRow;
+window.renderProjectWorkLogsTable = renderProjectWorkLogsTable;
+window.saveProjectReportInput = saveProjectReportInput;
+window.navigateBackFromProjectReportInput = navigateBackFromProjectReportInput;
+

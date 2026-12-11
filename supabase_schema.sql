@@ -446,8 +446,28 @@ CREATE TABLE IF NOT EXISTS public.project_reports (
     actual_materials JSONB NOT NULL DEFAULT '[]'::jsonb,
     returned_materials JSONB NOT NULL DEFAULT '[]'::jsonb,
     evidence_docs JSONB NOT NULL DEFAULT '[]'::jsonb,
+    report_description TEXT,
     overall_description TEXT,
+    attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+    work_logs JSONB NOT NULL DEFAULT '[]'::jsonb,
+    report_entries JSONB NOT NULL DEFAULT '[]'::jsonb,
     notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+-- ---------------------------------------------------------
+-- 10B. TABLE: project_work_logs (Log Pengerjaan Harian Project)
+-- ---------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.project_work_logs (
+    id VARCHAR(50) PRIMARY KEY,
+    project_id VARCHAR(50) NOT NULL,
+    report_id VARCHAR(50),
+    log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    work TEXT NOT NULL,
+    result TEXT,
+    notes TEXT,
+    author VARCHAR(255),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
@@ -868,6 +888,8 @@ CREATE INDEX IF NOT EXISTS idx_bast_order_id ON public.bast(order_id);
 CREATE INDEX IF NOT EXISTS idx_bast_project_id ON public.bast(project_id);
 CREATE INDEX IF NOT EXISTS idx_project_reports_order_id ON public.project_reports(order_id);
 CREATE INDEX IF NOT EXISTS idx_project_reports_project_id ON public.project_reports(project_id);
+CREATE INDEX IF NOT EXISTS idx_project_work_logs_project_id ON public.project_work_logs(project_id);
+CREATE INDEX IF NOT EXISTS idx_project_work_logs_log_date ON public.project_work_logs(log_date);
 CREATE INDEX IF NOT EXISTS idx_partnerships_order_id ON public.partnerships(order_id);
 CREATE INDEX IF NOT EXISTS idx_service_expenses_order_id ON public.service_expenses(order_id);
 CREATE INDEX IF NOT EXISTS idx_project_finances_project_id ON public.project_finances(project_id);
@@ -903,6 +925,7 @@ ALTER TABLE public.delivery ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bast ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.project_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.project_work_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.maintenance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.warranty_claims ENABLE ROW LEVEL SECURITY;
@@ -949,6 +972,9 @@ CREATE POLICY "Allow all access to bast" ON public.bast FOR ALL USING (true) WIT
 
 DROP POLICY IF EXISTS "Allow all access to project_reports" ON public.project_reports;
 CREATE POLICY "Allow all access to project_reports" ON public.project_reports FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Allow all access to project_work_logs" ON public.project_work_logs;
+CREATE POLICY "Allow all access to project_work_logs" ON public.project_work_logs FOR ALL USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Allow all access to maintenance" ON public.maintenance;
 CREATE POLICY "Allow all access to maintenance" ON public.maintenance FOR ALL USING (true) WITH CHECK (true);

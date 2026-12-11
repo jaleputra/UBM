@@ -1611,6 +1611,7 @@ function openLogDetailModal(id) {
   openModal('modal-log-detail');
   if (window.lucide) lucide.createIcons();
 }
+window.openLogDetailModal = openLogDetailModal;
 
 // Handler to save task report directly from Detail modal
 async function saveLogTaskReport(id) {
@@ -1671,9 +1672,12 @@ async function saveLogTaskReport(id) {
     syncLogsToLocalStorage();
     showToast('Laporan hasil task berhasil disimpan ke Supabase!', 'success');
 
-    // Refresh modal and table
+    // Refresh modal, table, and dashboard Log Gantt
     openLogDetailModal(id);
     renderLogsTable();
+    if (typeof renderDashboardLogGantt === 'function') {
+      renderDashboardLogGantt();
+    }
   } catch (err) {
     console.error('Error saving log task report:', err);
     showToast('Gagal menyimpan laporan: ' + err.message, 'error');

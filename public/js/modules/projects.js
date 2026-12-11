@@ -3420,9 +3420,10 @@ async function saveProjectTimelineData(redirect = true, isPicOrMemberUpdate = fa
   const targetProj = currentActiveProjectData || (state.projects || []).find(p => p.id === currentActiveProjectOrderId || p.orderId === currentActiveProjectOrderId);
   const canEdit = canUserEditProjectTimeline(targetProj, activeUser);
   const isAssigned = (typeof isUserAssignedToProject === 'function') ? isUserAssignedToProject(targetProj, activeUser) : false;
+  const isTaggedInAnyTask = Array.isArray(targetProj?.milestones) && targetProj.milestones.some(m => isUserTaggedInMilestone(m, activeUser));
 
-  if (!canEdit && !(isPicOrMemberUpdate && isAssigned)) {
-    showToast('⚠️ Mode Lihat: Hanya Lead Project yang ditugaskan atau Administrator yang berwenang mengubah timeline & task project.', 'warning');
+  if (!canEdit && !(isPicOrMemberUpdate && (isAssigned || isTaggedInAnyTask))) {
+    showToast('⚠️ Mode Lihat: Hanya Lead Project yang ditugaskan, Administrator, atau PIC Tahap yang berwenang mengubah timeline & task project.', 'warning');
     return;
   }
 
@@ -3511,10 +3512,11 @@ async function saveProjectTimelineData(redirect = true, isPicOrMemberUpdate = fa
     };
   });
 
-  const status = document.getElementById('timeline-status-select')?.value || 'Planning';
-  const startDate = document.getElementById('timeline-start-date')?.value || '';
-  const dueDate = document.getElementById('timeline-due-date')?.value || '';
-  const rawNotesInput = document.getElementById('timeline-notes')?.value || '';
+  const isTimelineViewActive = state.currentView === 'timeline';
+  const status = (isTimelineViewActive ? document.getElementById('timeline-status-select')?.value : null) || existingProject?.status || 'Planning';
+  const startDate = (isTimelineViewActive ? document.getElementById('timeline-start-date')?.value : null) || existingProject?.startDate || '';
+  const dueDate = (isTimelineViewActive ? document.getElementById('timeline-due-date')?.value : null) || existingProject?.dueDate || '';
+  const rawNotesInput = isTimelineViewActive ? (document.getElementById('timeline-notes')?.value || '') : (existingProject?.notes || '');
   const cleanInputNotes = (typeof cleanDisplayNotes === 'function')
     ? cleanDisplayNotes(rawNotesInput)
     : (rawNotesInput || '').replace(/<!--[\s\S]*?-->/g, '').trim();
@@ -3563,7 +3565,13 @@ async function saveProjectTimelineData(redirect = true, isPicOrMemberUpdate = fa
     try { renderOrdersTable(); } catch (e) {}
     try { renderProjectsTableView(); } catch (e) {}
     try { updateSidebarBadges(); } catch (e) {}
-    try { loadDashboardData(); } catch (e) {}
+    try {
+      if (state.currentView === 'dashboard' && typeof renderDashboardProjectGantt === 'function') {
+        renderDashboardProjectGantt();
+      } else {
+        loadDashboardData();
+      }
+    } catch (e) {}
     if (redirect) {
       const returnTarget = (state.timelineReturnView === 'projects') ? 'projects' : 'orders';
       navigateTo(returnTarget);

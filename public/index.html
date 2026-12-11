@@ -313,6 +313,11 @@
                 <span>Project (Gantt Chart Berjalan)</span>
                 <span class="tab-badge" id="badge-dashboard-project-count" style="margin-left: 4px; background: #2563eb; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 99px;">0</span>
               </button>
+              <button type="button" class="submodule-tab-btn" id="tab-btn-dashboard-log" onclick="switchDashboardTab('log')" style="border-radius: 7px; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;">
+                <i data-lucide="clipboard-list" style="width: 16px; height: 16px;"></i>
+                <span>Log (Gantt Chart Kegiatan)</span>
+                <span class="tab-badge" id="badge-dashboard-log-count" style="margin-left: 4px; background: #0d9488; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 99px;">0</span>
+              </button>
               <button type="button" class="submodule-tab-btn" id="tab-btn-dashboard-ringkasan" onclick="switchDashboardTab('ringkasan')" style="border-radius: 7px; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;">
                 <i data-lucide="layout-dashboard" style="width: 16px; height: 16px;"></i>
                 <span>Ringkasan & Monitoring Order</span>
@@ -679,7 +684,7 @@
                   <!-- Full Screen (PowerPoint Style) -->
                   <button type="button" class="btn btn-sm btn-primary" id="btn-gantt-fullscreen" onclick="toggleGanttFullScreen()" title="Layar Penuh Seutuhnya di Seluruh Layar Laptop seperti PowerPoint Presentation (F11)" style="height: 36px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%); border: none; color: #ffffff; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.3);">
                     <i data-lucide="maximize" id="btn-gantt-fullscreen-icon" style="width: 14px; height: 14px;"></i>
-                    <span id="btn-gantt-fullscreen-text">Layar Penuh (PowerPoint)</span>
+                    <span id="btn-gantt-fullscreen-text">Layar Penuh</span>
                   </button>
                 </div>
 
@@ -711,6 +716,139 @@
               <!-- Main Gantt Chart Table & Canvas -->
               <div class="gantt-scroll-container" id="gantt-main-scroll-container">
                 <div id="dashboard-project-gantt-view">
+                  <!-- Populated dynamically via JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB CONTENT: LOG (GANTT CHART KEGIATAN) -->
+          <div id="dashboard-tab-content-log" style="display: none;">
+            <!-- Summary Cards Log Kegiatan -->
+            <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 20px;">
+              <div class="kpi-card accent-indigo">
+                <div class="kpi-header">
+                  <span class="kpi-title">Total Log Kegiatan</span>
+                  <div class="kpi-icon"><i data-lucide="clipboard-list"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-log-gantt-total-count">0 Log</div>
+                <div class="kpi-footer">
+                  <span class="text-indigo" id="kpi-log-gantt-total-sub">Semua Aktivitas Terdata</span>
+                  <span class="text-muted">Log Kegiatan</span>
+                </div>
+              </div>
+
+              <div class="kpi-card accent-blue">
+                <div class="kpi-header">
+                  <span class="kpi-title">Sedang Berjalan</span>
+                  <div class="kpi-icon"><i data-lucide="activity"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-log-gantt-active-count">0 Log</div>
+                <div class="kpi-footer">
+                  <span class="text-primary" id="kpi-log-gantt-active-sub">0 Terjadwal</span>
+                  <span class="text-muted">Aktivitas Berjalan</span>
+                </div>
+              </div>
+
+              <div class="kpi-card accent-emerald">
+                <div class="kpi-header">
+                  <span class="kpi-title">Kegiatan Selesai (Completed)</span>
+                  <div class="kpi-icon"><i data-lucide="check-circle-2"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-log-gantt-completed-count">0 Log</div>
+                <div class="kpi-footer">
+                  <span class="text-emerald" id="kpi-log-gantt-completed-percent">0% Selesai</span>
+                  <span class="text-muted">Progress Log</span>
+                </div>
+              </div>
+
+              <div class="kpi-card accent-rose">
+                <div class="kpi-header">
+                  <span class="kpi-title">Log Overdue (Lewat Jadwal)</span>
+                  <div class="kpi-icon"><i data-lucide="alert-triangle"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-log-gantt-overdue-count" style="color: #e11d48;">0 Log</div>
+                <div class="kpi-footer">
+                  <span class="text-rose" id="kpi-log-gantt-overdue-sub">Semua Log On Schedule</span>
+                  <span class="text-muted">Keterlambatan</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Log Gantt Chart Wrapper -->
+            <div class="dashboard-gantt-wrapper" id="dashboard-log-gantt-wrapper">
+              <!-- Toolbar -->
+              <div class="dashboard-gantt-toolbar">
+                <div class="gantt-filter-group">
+                  <div style="position: relative; width: 220px;">
+                    <i data-lucide="search" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: #94a3b8;"></i>
+                    <input type="text" id="log-gantt-search-input" class="form-control" placeholder="Cari kegiatan, project, PIC..." oninput="onLogGanttSearch(this.value)" style="padding-left: 32px; height: 36px; font-size: 12.5px;">
+                  </div>
+
+                  <select id="log-gantt-category-filter" class="form-control" onchange="renderDashboardLogGantt()" style="height: 36px; font-size: 12px; width: 175px; font-weight: 600;">
+                    <option value="ALL">🔥 Semua Kategori</option>
+                    <option value="Produksi">⚙️ Produksi</option>
+                    <option value="QC & Testing">🧪 QC & Testing</option>
+                    <option value="R&D & Engineering">🔬 R&D & Engineering</option>
+                    <option value="Maintenance">🛠️ Maintenance</option>
+                    <option value="Pengadaan">📦 Pengadaan</option>
+                    <option value="Koordinasi & Sales">🤝 Koordinasi & Sales</option>
+                    <option value="Operasional">🏢 Operasional</option>
+                  </select>
+
+                  <select id="log-gantt-status-filter" class="form-control" onchange="renderDashboardLogGantt()" style="height: 36px; font-size: 12px; width: 175px;">
+                    <option value="ALL">Semua Status Log</option>
+                    <option value="RUNNING">Sedang Berjalan / Terjadwal</option>
+                    <option value="COMPLETED">Selesai (Completed)</option>
+                    <option value="OVERDUE">Terlambat / Overdue</option>
+                  </select>
+
+                  <button type="button" class="btn btn-sm" id="btn-log-gantt-fitscreen" onclick="toggleLogGanttFitScreen()" title="Tampilkan seluruh timeline pas di layar laptop tanpa scroll horizontal" style="height: 36px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+                    <i data-lucide="shrink" style="width: 14px; height: 14px;"></i>
+                    <span>Fit Layar (No Scroll)</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="scrollLogGanttToToday()" style="height: 36px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600;">
+                    <i data-lucide="calendar-check" style="width: 14px; height: 14px; color: #2563eb;"></i>
+                    <span>Hari Ini</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="navigateTo('logs')" title="Buka Halaman Log Kegiatan & Kalender" style="height: 36px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: #0f766e; border-color: #99f6e4; background: #f0fdfa;">
+                    <i data-lucide="plus-circle" style="width: 14px; height: 14px;"></i>
+                    <span>Input Log</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-log-gantt-fullscreen" onclick="toggleGanttFullScreen()" title="Layar Penuh Seutuhnya di Seluruh Layar Laptop seperti PowerPoint Presentation (F11)" style="height: 36px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%); border: none; color: #ffffff; box-shadow: 0 2px 6px rgba(13, 148, 136, 0.3);">
+                    <i data-lucide="maximize" id="btn-log-gantt-fullscreen-icon" style="width: 14px; height: 14px;"></i>
+                    <span id="btn-log-gantt-fullscreen-text">Layar Penuh</span>
+                  </button>
+                </div>
+
+                <!-- Legend -->
+                <div class="gantt-legend-container">
+                  <div class="gantt-legend-item">
+                    <span class="gantt-legend-dot" style="background: linear-gradient(90deg, #0d9488, #14b8a6);"></span>
+                    <span>Grup Project / Kategori</span>
+                  </div>
+                  <div class="gantt-legend-item">
+                    <span class="gantt-legend-dot" style="background: linear-gradient(90deg, #2563eb, #3b82f6);"></span>
+                    <span>Sedang Berjalan</span>
+                  </div>
+                  <div class="gantt-legend-item">
+                    <span class="gantt-legend-dot" style="background: linear-gradient(90deg, #f59e0b, #fbbf24);"></span>
+                    <span>Terjadwal</span>
+                  </div>
+                  <div class="gantt-legend-item">
+                    <span class="gantt-legend-dot" style="background: linear-gradient(90deg, #059669, #10b981);"></span>
+                    <span>Selesai</span>
+                  </div>
+                  <div class="gantt-legend-item">
+                    <span class="gantt-legend-dot" style="background: linear-gradient(90deg, #dc2626, #ef4444);"></span>
+                    <span>Overdue</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Main Log Gantt Chart Table & Canvas -->
+              <div class="gantt-scroll-container" id="log-gantt-main-scroll-container">
+                <div id="dashboard-log-gantt-view">
                   <!-- Populated dynamically via JS -->
                 </div>
               </div>
@@ -2017,9 +2155,11 @@
             </div>
             <div style="display: flex; gap: 10px; align-items: center;">
               <select id="filter-report-status" class="form-control-sm" onchange="filterProjectReportsTable()" style="height: 36px;">
-                <option value="ALL">Semua Status Pelaporan</option>
-                <option value="Unreported">⚪ Belum Dilaporkan</option>
-                <option value="Reported">🟢 Sudah Dilaporkan</option>
+                <option value="ALL">Semua Project / Status Pelaporan</option>
+                <option value="InProgress">⏳ Project Sedang Berjalan</option>
+                <option value="Completed">✅ Project Selesai (Completed)</option>
+                <option value="Reported">🟢 Sudah Ada Laporan / Log</option>
+                <option value="Unreported">⚪ Belum Ada Laporan</option>
               </select>
               <button class="btn btn-outline btn-sm" onclick="exportDataToCSV('project_reports')" style="height: 36px;">
                 <i data-lucide="download"></i> Export CSV
@@ -2035,11 +2175,12 @@
                     <th style="width: 130px; font-size: 11px; text-transform: uppercase;">No. Project</th>
                     <th style="font-size: 11px; text-transform: uppercase;">Nama Project & Customer</th>
                     <th style="width: 180px; font-size: 11px; text-transform: uppercase;">Project Lead (PIC)</th>
-                    <th style="width: 140px; font-size: 11px; text-transform: uppercase;">Tgl Selesai</th>
-                    <th style="width: 150px; font-size: 11px; text-transform: uppercase; text-align: center;">Komponen BOM</th>
-                    <th style="width: 160px; font-size: 11px; text-transform: uppercase; text-align: center;">Sisa Material</th>
+                    <th style="width: 130px; font-size: 11px; text-transform: uppercase;">Tgl Selesai</th>
+                    <th style="width: 140px; font-size: 11px; text-transform: uppercase; text-align: center;">Komponen BOM</th>
+                    <th style="width: 140px; font-size: 11px; text-transform: uppercase; text-align: center;">Sisa Material</th>
                     <th style="width: 130px; text-align: center; font-size: 11px; text-transform: uppercase;">Status Laporan</th>
-                    <th style="width: 150px; text-align: right; font-size: 11px; text-transform: uppercase;">Aksi</th>
+                    <th style="width: 140px; text-align: center; font-size: 11px; text-transform: uppercase;">Laporan & Log</th>
+                    <th style="width: 200px; text-align: right; font-size: 11px; text-transform: uppercase;">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="table-project-reports-body">
@@ -2047,6 +2188,318 @@
                 </tbody>
               </table>
             </div>
+          </div>
+        </section>
+
+        <!-- ==================== INPUT LAPORAN & LOG PROJECT VIEW (2 TAB) ==================== -->
+        <section class="view-section" id="view-project-report-input">
+          <!-- Top Bar Navigasi & Aksi -->
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px; background: #ffffff; padding: 14px 18px; border-radius: var(--radius-md); border: 1px solid var(--border-color); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+            <div style="display: flex; align-items: center; gap: 14px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="navigateBackFromProjectReportInput()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+                <i data-lucide="arrow-left" style="width: 14px; height: 14px;"></i>
+                <span>Kembali ke Laporan</span>
+              </button>
+              <div>
+                <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                  <i data-lucide="clipboard-list" style="width: 18px; height: 18px; color: #4f46e5;"></i>
+                  <span>Input Laporan & Log Pengerjaan Project</span>
+                </h3>
+                <p style="margin: 2px 0 0 0; font-size: 12px; color: #64748b;">Pengisian deskripsi laporan, dokumen/foto pendukung, serta pencatatan log harian aktivitas project.</p>
+              </div>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: center;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="saveProjectReportInput()" id="pri-btn-save-top" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700; padding: 6px 16px; background: #16a34a; border-color: #16a34a;">
+                <i data-lucide="save" style="width: 15px; height: 15px;"></i>
+                <span>Simpan Laporan & Log</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Project Identity Banner -->
+          <div class="card" style="margin-bottom: 16px; padding: 14px 18px; background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1px solid #e2e8f0; border-radius: var(--radius-md);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 44px; height: 44px; border-radius: 10px; background: #4f46e5; color: white; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; box-shadow: 0 2px 6px rgba(79, 70, 229, 0.3);">
+                  <i data-lucide="folder-git-2" style="width: 22px; height: 22px;"></i>
+                </div>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span class="mono-id font-bold text-primary" id="pri-project-id" style="font-size: 13px;">PRJ-XXXX</span>
+                    <span class="badge" id="pri-project-badge-status" style="font-size: 11px;">Status</span>
+                    <span class="badge" id="pri-project-badge-type" style="font-size: 10px; display: none;">Jasa</span>
+                  </div>
+                  <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;" id="pri-project-name">Nama Project</div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 20px; align-items: center; font-size: 12px; color: #475569; flex-wrap: wrap;">
+                <div>
+                  <div style="font-size: 10.5px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Customer</div>
+                  <div style="font-weight: 600; color: #1e293b;" id="pri-customer-name">-</div>
+                </div>
+                <div>
+                  <div style="font-size: 10.5px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Project Lead (PIC)</div>
+                  <div style="font-weight: 600; color: #1e293b;" id="pri-project-lead">-</div>
+                </div>
+                <div>
+                  <div style="font-size: 10.5px; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Target Selesai</div>
+                  <div style="font-weight: 600; color: #1e293b;" id="pri-project-due-date">-</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Submodule Nav Tabs (2 Tab) -->
+          <div class="submodule-tabs-header" style="margin-bottom: 16px;">
+            <div class="submodule-nav-tabs">
+              <button type="button" class="submodule-tab-btn active" id="pri-tab-btn-laporan" onclick="switchProjectReportInputTab('laporan')">
+                <i data-lucide="file-text"></i>
+                <span>Tab 1: Laporan & Dokumen Bukti</span>
+                <span class="tab-badge" id="pri-badge-files-count">0 File</span>
+                <span class="tab-badge" id="pri-badge-reports-count">0 Laporan</span>
+              </button>
+              <button type="button" class="submodule-tab-btn" id="pri-tab-btn-log" onclick="switchProjectReportInputTab('log')">
+                <i data-lucide="list-checks"></i>
+                <span>Tab 2: Log Pengerjaan Project</span>
+                <span class="tab-badge" id="pri-badge-logs-count">0 Log</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ================= TAB 1: FORM LAPORAN ================= -->
+          <!-- ================= TAB 1: FORM & TABEL LAPORAN ================= -->
+          <div id="pri-tab-content-laporan" class="pri-tab-pane">
+            <div class="card" style="padding: 20px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 20px;">
+              
+              <!-- Field 1: Deskripsi Laporan -->
+              <div style="margin-bottom: 24px;">
+                <label class="form-label" style="font-weight: 700; font-size: 13.5px; color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
+                  <i data-lucide="align-left" style="width: 15px; height: 15px; color: #4f46e5;"></i>
+                  <span>Deskripsi Laporan Pelaksanaan Project</span>
+                  <span style="color: #ef4444;">*</span>
+                </label>
+                <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">
+                  Uraikan ringkasan hasil pelaksanaan, progres pengerjaan teknis, pengujian fungsi, pencapaian milestone, atau catatan evaluasi hasil akhir project.
+            <!-- Form Tambah Entri Laporan & Bukti Dokumen Baru -->
+            <div class="card" style="padding: 20px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 18px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                  <i data-lucide="plus-circle" style="width: 16px; height: 16px; color: #4f46e5;"></i>
+                  <span>Tambah Entri Laporan & Bukti Dokumen Baru</span>
+                </h4>
+                <span style="font-size: 11.5px; color: #64748b;">Isi deskripsi dan lampirkan bukti foto/dokumen pendukung</span>
+              </div>
+
+              <!-- Input Tanggal & Deskripsi Laporan -->
+              <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; flex-wrap: wrap;">
+                <div style="width: 170px;">
+                  <label class="form-label" style="font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155;">Tanggal Laporan <span style="color: #ef4444;">*</span></label>
+                  <input type="date" id="pri-report-date" class="form-control form-control-sm" style="font-size: 12.5px;">
+                </div>
+                <textarea id="pri-report-description" class="form-control" rows="8" placeholder="Contoh:&#10;Pelaksanaan pengerjaan proyek telah diselesaikan sesuai spesifikasi teknis dan tahapan yang disepakati. Seluruh modul dan komponen telah dirakit, terhubung dengan baik, serta lolos pengujian fungsional (quality check). Kendala pada sinkronisasi sinyal komunikasi sensor telah teratasi dengan optimal..." style="width: 100%; font-size: 13px; line-height: 1.6; border-radius: 6px; padding: 12px;"></textarea>
+                <div style="flex: 1; min-width: 260px;">
+                  <label class="form-label" style="font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155;">Deskripsi Pelaksanaan / Progres Project <span style="color: #ef4444;">*</span></label>
+                  <textarea id="pri-report-description" class="form-control" rows="3" placeholder="Tuliskan uraian hasil pelaksanaan, uji fungsi, evaluasi teknis, atau catatan progres project..." style="font-size: 12.5px; line-height: 1.5;"></textarea>
+                </div>
+              </div>
+
+              <!-- Field 2: Upload Foto / File / Dokumen -->
+              <div style="margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
+              <!-- Area Upload Foto / File / Dokumen Bukti -->
+              <div style="margin-bottom: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
+                  <div>
+                    <label class="form-label" style="font-weight: 700; font-size: 13.5px; color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+                      <i data-lucide="paperclip" style="width: 15px; height: 15px; color: #0284c7;"></i>
+                      <span>Upload Foto, File & Dokumen Bukti</span>
+                    <label class="form-label" style="font-weight: 700; font-size: 12.5px; color: #0f172a; display: flex; align-items: center; gap: 6px; margin-bottom: 2px;">
+                      <i data-lucide="paperclip" style="width: 14px; height: 14px; color: #0284c7;"></i>
+                      <span>Upload Foto, File & Dokumen Bukti Pendukung</span>
+                    </label>
+                    <div style="font-size: 12px; color: #64748b;">
+                      Mendukung format foto/gambar (JPG, PNG, WEBP), file PDF, Word (.doc, .docx), Excel (.xls, .xlsx). Foto otomatis dikompresi agar hemat ukuran penyimpanan.
+                    <div style="font-size: 11.5px; color: #64748b;">
+                      Mendukung foto/gambar (JPG, PNG, WEBP), file PDF, Word (.doc, .docx), Excel (.xls, .xlsx). Gambar otomatis dikompresi.
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('pri-file-input').click()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('pri-file-input').click()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 11.5px;">
+                    <i data-lucide="upload" style="width: 13px; height: 13px;"></i>
+                    <span>+ Pilih File / Dokumen</span>
+                  </button>
+                </div>
+
+                <input type="file" id="pri-file-input" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv" style="display: none;" onchange="handleProjectReportFilesSelected(this.files)">
+
+                <!-- Drag & Drop Zone Area -->
+                <div id="pri-dropzone" onclick="document.getElementById('pri-file-input').click()" style="border: 2px dashed #cbd5e1; border-radius: 8px; padding: 28px 20px; text-align: center; background: #f8fafc; cursor: pointer; transition: all 0.2s ease; margin-bottom: 16px;">
+                  <div style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
+                    <div style="width: 44px; height: 44px; border-radius: 50%; background: #e0e7ff; color: #4338ca; display: flex; align-items: center; justify-content: center;">
+                      <i data-lucide="cloud-upload" style="width: 22px; height: 22px;"></i>
+                <!-- Dropzone Area -->
+                <div id="pri-dropzone" onclick="document.getElementById('pri-file-input').click()" style="border: 2px dashed #cbd5e1; border-radius: 8px; padding: 20px 16px; text-align: center; background: #f8fafc; cursor: pointer; transition: all 0.2s ease; margin-bottom: 12px;">
+                  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
+                    <div style="width: 38px; height: 38px; border-radius: 50%; background: #e0e7ff; color: #4338ca; display: flex; align-items: center; justify-content: center;">
+                      <i data-lucide="cloud-upload" style="width: 20px; height: 20px;"></i>
+                    </div>
+                    <div style="font-size: 13.5px; font-weight: 700; color: #1e293b;">
+                      Klik untuk memilih file atau seret & jatuhkan file ke area ini
+                    <div style="font-size: 13px; font-weight: 700; color: #1e293b;">
+                      Klik untuk memilih file atau seret file ke area ini
+                    </div>
+                    <div style="font-size: 11.5px; color: #64748b;">
+                      Foto dokumentasi pengerjaan, Berita Acara, Lembar Hasil Uji, Dokumen Teknis, Manual Book, dsb. (Dapat memilih lebih dari 1 file sekaligus)
+                    <div style="font-size: 11px; color: #64748b;">
+                      Foto dokumentasi pengerjaan, Berita Acara, Lembar Hasil Uji, Desain Teknis, Manual Book (Bisa memilih beberapa file sekaligus)
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Daftar Lampiran yang sudah diunggah -->
+                <div id="pri-attachments-wrapper">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase;">File Terlampir (<span id="pri-attachments-count-text">0</span>)</span>
+                    <button type="button" class="btn-link" id="pri-btn-clear-attachments" onclick="clearAllProjectReportAttachments()" style="font-size: 11.5px; color: #ef4444; text-decoration: none; display: none; cursor: pointer; background: none; border: none;">Hapus Semua</button>
+                <!-- Preview file yang sedang dipilih (Staged) -->
+                <div id="pri-staged-attachments-wrapper" style="display: none; margin-bottom: 10px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <span style="font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase;">File yang Siap Dilampirkan (<span id="pri-staged-count-text">0</span>)</span>
+                    <button type="button" class="btn-link" onclick="clearAllStagedAttachments()" style="font-size: 11px; color: #ef4444; text-decoration: none; cursor: pointer; background: none; border: none;">Batal Lampirkan File</button>
+                  </div>
+                  <div id="pri-attachments-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;">
+                  <div id="pri-staged-attachments-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px;">
+                    <!-- Rendered by JS -->
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tombol Tambah ke Daftar Laporan -->
+              <div style="display: flex; justify-content: flex-end; border-top: 1px solid #f1f5f9; padding-top: 12px;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="addProjectReportEntryRow()" id="pri-btn-add-report" style="height: 36px; padding: 0 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; background: #4f46e5; border-color: #4f46e5;">
+                  <i data-lucide="plus" style="width: 15px; height: 15px;"></i>
+                  <span>+ Tambah ke Daftar Laporan</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tabel Riwayat Laporan & Bukti Dokumen Tersimpan -->
+            <div class="card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 18px;">
+              <div style="padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                <div style="font-size: 13px; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 8px;">
+                  <i data-lucide="archive" style="width: 15px; height: 15px; color: #4f46e5;"></i>
+                  <span>Daftar Riwayat Laporan & Bukti Dokumen Project</span>
+                </div>
+                <span class="badge badge-secondary" id="pri-reports-count-badge" style="font-size: 11px;">0 Laporan Tersimpan</span>
+              </div>
+
+              <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+                <table class="data-table" id="table-pri-reports" style="width: 100%; border-collapse: collapse; margin: 0;">
+                  <thead>
+                    <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 2; border-bottom: 1px solid var(--border-color);">
+                      <th style="width: 45px; text-align: center; font-size: 11px; text-transform: uppercase;">No</th>
+                      <th style="width: 120px; font-size: 11px; text-transform: uppercase;">Tanggal</th>
+                      <th style="font-size: 11px; text-transform: uppercase; width: 42%;">Deskripsi Laporan</th>
+                      <th style="font-size: 11px; text-transform: uppercase; width: 33%;">Bukti Dokumen & Foto Terlampir</th>
+                      <th style="width: 140px; font-size: 11px; text-transform: uppercase;">Pelapor (PIC)</th>
+                      <th style="width: 70px; text-align: center; font-size: 11px; text-transform: uppercase;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-pri-reports-body">
+                    <!-- Rendered by JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================= TAB 2: LOG PENGERJAAN ================= -->
+          <div id="pri-tab-content-log" class="pri-tab-pane" style="display: none;">
+            <!-- Form Tambah Entri Log Baru -->
+            <div class="card" style="padding: 18px 20px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 18px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                  <i data-lucide="plus-circle" style="width: 16px; height: 16px; color: #16a34a;"></i>
+                  <span>Tambah Entri Log Pengerjaan Baru</span>
+                </h4>
+                <span style="font-size: 11.5px; color: #64748b;">Catat aktivitas pengerjaan per tanggal dengan hasil dan keterangan</span>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 160px 1.5fr 1.5fr 1fr auto; gap: 12px; align-items: end;">
+                <!-- 1. Tanggal -->
+                <div>
+                  <label class="form-label" style="font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155;">Tanggal <span style="color: #ef4444;">*</span></label>
+                  <input type="date" id="pri-log-date" class="form-control form-control-sm" style="font-size: 12.5px;">
+                </div>
+
+                <!-- 2. Pekerjaan -->
+                <div>
+                  <label class="form-label" style="font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155;">Pekerjaan / Aktivitas <span style="color: #ef4444;">*</span></label>
+                  <input type="text" id="pri-log-work" class="form-control form-control-sm" placeholder="Contoh: Setting mikrokontroler & wiring sensor suhu" style="font-size: 12.5px;">
+                </div>
+
+                <!-- 3. Hasil -->
+                <div>
+                  <label class="form-label" style="font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155;">Hasil / Output <span style="color: #ef4444;">*</span></label>
+                  <input type="text" id="pri-log-result" class="form-control form-control-sm" placeholder="Contoh: Sensor terbaca akurat, firmware v1.2 ter-flash" style="font-size: 12.5px;">
+                </div>
+
+                <!-- 4. Keterangan -->
+                <div>
+                  <label class="form-label" style="font-size: 12px; font-weight: 700; margin-bottom: 4px; color: #334155;">Keterangan</label>
+                  <input type="text" id="pri-log-notes" class="form-control form-control-sm" placeholder="Contoh: Selesai 100%, perlu kalibrasi akhir" style="font-size: 12.5px;">
+                </div>
+
+                <!-- Tombol Tambah Log -->
+                <div>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="addProjectWorkLogRow()" id="pri-btn-add-log" style="height: 34px; padding: 0 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; background: #4f46e5; border-color: #4f46e5;">
+                    <i data-lucide="plus" style="width: 14px; height: 14px;"></i>
+                    <span>+ Tambah Log</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tabel Riwayat Log Pengerjaan -->
+            <div class="card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+              <div style="padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+                <div style="font-size: 13px; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 8px;">
+                  <i data-lucide="history" style="width: 15px; height: 15px; color: #0284c7;"></i>
+                  <span>Daftar Riwayat Log Pengerjaan Project</span>
+                </div>
+                <span class="badge badge-secondary" id="pri-logs-count-badge" style="font-size: 11px;">0 Entri Log</span>
+              </div>
+
+              <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+                <table class="data-table" id="table-pri-logs" style="width: 100%; border-collapse: collapse; margin: 0;">
+                  <thead>
+                    <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 2; border-bottom: 1px solid var(--border-color);">
+                      <th style="width: 50px; text-align: center; font-size: 11px; text-transform: uppercase;">No</th>
+                      <th style="width: 130px; font-size: 11px; text-transform: uppercase;">Tanggal</th>
+                      <th style="font-size: 11px; text-transform: uppercase; width: 30%;">Pekerjaan</th>
+                      <th style="font-size: 11px; text-transform: uppercase; width: 30%;">Hasil</th>
+                      <th style="font-size: 11px; text-transform: uppercase;">Keterangan</th>
+                      <th style="width: 80px; text-align: center; font-size: 11px; text-transform: uppercase;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-pri-logs-body">
+                    <!-- Rendered by JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Action Bar -->
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding: 14px 18px; background: #ffffff; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+            <button type="button" class="btn btn-outline" onclick="navigateBackFromProjectReportInput()" style="display: inline-flex; align-items: center; gap: 6px;">
+              <i data-lucide="arrow-left" style="width: 14px; height: 14px;"></i>
+              <span>Kembali ke Laporan</span>
+            </button>
+            <button type="button" class="btn btn-primary" onclick="saveProjectReportInput()" id="pri-btn-save-bottom" style="display: inline-flex; align-items: center; gap: 8px; font-weight: 700; padding: 8px 24px; font-size: 13.5px; background: #16a34a; border-color: #16a34a;">
+              <i data-lucide="save" style="width: 16px; height: 16px;"></i>
+              <span>Simpan Laporan & Log</span>
+            </button>
           </div>
         </section>
 
@@ -4208,18 +4661,19 @@
   <!-- Application Logic Modular Scripts -->
   <script src="js/modules/utils.js?v=20261118_1"></script>
   <script src="js/modules/auth.js?v=20261113_1"></script>
-  <script src="js/modules/dashboard.js?v=20261118_1"></script>
-  <script src="js/modules/logs.js?v=20261029_1"></script>
+  <script src="js/modules/dashboard.js?v=20261211_3"></script>
+  <script src="js/modules/logs.js?v=20261211_1"></script>
   <script src="js/modules/quotations.js?v=20261116_2"></script>
   <script src="js/modules/orders.js?v=20261112_3"></script>
-  <script src="js/modules/projects.js?v=20261118_1"></script>
+  <script src="js/modules/projects.js?v=20261211_1"></script>
   <script src="js/modules/bom.js?v=20261112_1"></script>
   <script src="js/modules/purchasing.js?v=20261112_4"></script>
   <script src="js/modules/po.js?v=20261029_1"></script>
   <script src="js/modules/delivery.js?v=20261029_1"></script>
   <script src="js/modules/invoices.js?v=20261105_2"></script>
   <script src="js/modules/bast.js?v=20261029_1"></script>
-  <script src="js/modules/project_reports.js?v=20261103_1"></script>
+  <script src="js/modules/project_reports.js?v=20261120_3"></script>
+  <script src="js/modules/project_reports.js?v=20261120_4"></script>
   <script src="js/modules/service.js?v=20261103_1"></script>
   <script src="js/modules/maintenance.js?v=20261029_1"></script>
   <script src="js/modules/finance.js?v=20261105_2"></script>
