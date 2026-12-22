@@ -318,6 +318,11 @@
                 <span>Log (Gantt Chart Kegiatan)</span>
                 <span class="tab-badge" id="badge-dashboard-log-count" style="margin-left: 4px; background: #0d9488; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 99px;">0</span>
               </button>
+              <button type="button" class="submodule-tab-btn" id="tab-btn-dashboard-workload" onclick="switchDashboardTab('workload')" style="border-radius: 7px; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;">
+                <i data-lucide="users" style="width: 16px; height: 16px;"></i>
+                <span>Workload</span>
+                <span class="tab-badge" id="badge-dashboard-workload-count" style="margin-left: 4px; background: #7c3aed; color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 99px;">0</span>
+              </button>
               <button type="button" class="submodule-tab-btn" id="tab-btn-dashboard-ringkasan" onclick="switchDashboardTab('ringkasan')" style="border-radius: 7px; border: none; padding: 9px 18px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;">
                 <i data-lucide="layout-dashboard" style="width: 16px; height: 16px;"></i>
                 <span>Ringkasan & Monitoring Order</span>
@@ -863,6 +868,208 @@
                 <div id="dashboard-log-gantt-view">
                   <!-- Populated dynamically via JS -->
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB CONTENT: WORKLOAD TIM & PIC -->
+          <div id="dashboard-tab-content-workload" style="display: none;">
+            <!-- KPI Summary Cards Workload -->
+            <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px;">
+              <div class="kpi-card accent-indigo">
+                <div class="kpi-header">
+                  <span class="kpi-title">Total PIC / Anggota Tim</span>
+                  <div class="kpi-icon"><i data-lucide="users"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-workload-pic-count">0 PIC</div>
+                <div class="kpi-footer">
+                  <span class="text-indigo" id="kpi-workload-scope-label">Semua Tim</span>
+                  <span class="text-muted">Personil Aktif</span>
+                </div>
+              </div>
+
+              <div class="kpi-card accent-blue">
+                <div class="kpi-header">
+                  <span class="kpi-title">Total Pekerjaan</span>
+                  <div class="kpi-icon"><i data-lucide="briefcase"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-workload-total-items">0 Pekerjaan</div>
+                <div class="kpi-footer">
+                  <span class="text-primary" id="kpi-workload-source-breakdown">0 Project • 0 Log</span>
+                  <span class="text-muted">Project & Log</span>
+                </div>
+              </div>
+
+              <div class="kpi-card accent-amber">
+                <div class="kpi-header">
+                  <span class="kpi-title">Sedang Dikerjakan</span>
+                  <div class="kpi-icon"><i data-lucide="activity"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-workload-active-items">0 Aktif</div>
+                <div class="kpi-footer">
+                  <span class="text-amber" id="kpi-workload-overdue-sub" style="color: #d97706;">0 Overdue</span>
+                  <span class="text-muted">Beban Aktif</span>
+                </div>
+              </div>
+
+              <div class="kpi-card accent-emerald">
+                <div class="kpi-header">
+                  <span class="kpi-title">Pekerjaan Selesai</span>
+                  <div class="kpi-icon"><i data-lucide="check-circle-2"></i></div>
+                </div>
+                <div class="kpi-value" id="kpi-workload-completed-items">0 Selesai</div>
+                <div class="kpi-footer">
+                  <span class="text-emerald" id="kpi-workload-completed-percent">0% Tuntas</span>
+                  <span class="text-muted">Capaian Tim</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Filter & Pencarian Workload -->
+            <div class="card" style="padding: 16px 20px; margin-bottom: 18px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <div style="width: 30px; height: 30px; border-radius: 8px; background: #ede9fe; color: #6d28d9; display: flex; align-items: center; justify-content: center;">
+                    <i data-lucide="filter" style="width: 15px; height: 15px;"></i>
+                  </div>
+                  <div>
+                    <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #0f172a;">Filter & Pencarian Workload PIC</h4>
+                    <div style="font-size: 11.5px; color: #64748b;">Cari dan filter beban kerja tim berdasarkan nama PIC, status pekerjaan, atau sumber data.</div>
+                  </div>
+                </div>
+                <span class="badge" id="workload-result-summary-badge" style="background: #f1f5f9; color: #334155; font-size: 11.5px; padding: 5px 10px; font-weight: 700;">Menampilkan 0 hasil</span>
+              </div>
+
+              <div style="display: grid; grid-template-columns: 1.4fr 1fr 1fr 0.9fr auto; gap: 10px; align-items: end;">
+                <div>
+                  <label class="form-label" style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Pencarian (Nama PIC / Project / Pekerjaan)</label>
+                  <div style="position: relative;">
+                    <i data-lucide="search" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: #94a3b8;"></i>
+                    <input type="text" id="workload-search-input" class="form-control form-control-sm" placeholder="Ketik nama PIC, project, atau task..." oninput="renderDashboardWorkload()" style="padding-left: 32px; height: 36px; font-size: 12.5px;">
+                  </div>
+                </div>
+
+                <div>
+                  <label class="form-label" style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Filter Nama PIC</label>
+                  <select id="workload-pic-filter" class="form-control form-control-sm" onchange="renderDashboardWorkload()" style="height: 36px; font-size: 12.5px; font-weight: 600;">
+                    <option value="ALL">Semua PIC</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="form-label" style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Filter Status Pengerjaan</label>
+                  <select id="workload-status-filter" class="form-control form-control-sm" onchange="renderDashboardWorkload()" style="height: 36px; font-size: 12.5px; font-weight: 600;">
+                    <option value="ALL">Semua Status</option>
+                    <option value="Sedang Berjalan">🔵 Sedang Berjalan</option>
+                    <option value="Terjadwal / Pending">🟡 Terjadwal / Pending</option>
+                    <option value="Overdue">🔴 Overdue</option>
+                    <option value="Selesai">🟢 Selesai</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="form-label" style="font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Sumber Data</label>
+                  <select id="workload-source-filter" class="form-control form-control-sm" onchange="renderDashboardWorkload()" style="height: 36px; font-size: 12.5px;">
+                    <option value="ALL">Semua (Project & Log)</option>
+                    <option value="Project">📦 Project / Task</option>
+                    <option value="Log">📋 Log Kegiatan</option>
+                  </select>
+                </div>
+
+                <div>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="resetDashboardWorkloadFilters()" style="height: 36px; padding: 0 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                    <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i>
+                    <span>Reset</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Grafik Jumlah Project & Log per Nama PIC -->
+            <div class="card" style="padding: 16px 20px; margin-bottom: 18px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #ffffff; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <div style="width: 30px; height: 30px; border-radius: 8px; background: #e0e7ff; color: #4338ca; display: flex; align-items: center; justify-content: center;">
+                    <i data-lucide="bar-chart-2" style="width: 16px; height: 16px;"></i>
+                  </div>
+                  <div>
+                    <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: #0f172a;">Grafik Jumlah Project &amp; Log per Nama PIC</h4>
+                    <div style="font-size: 11.5px; color: #64748b;">Perbandingan jumlah project dan log kegiatan yang ditangani masing-masing anggota tim.</div>
+                  </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 14px; font-size: 11.5px; font-weight: 600; color: #334155;">
+                  <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #4f46e5, #6366f1); display: inline-block;"></span>
+                    Jumlah Project
+                  </span>
+                  <span style="display: inline-flex; align-items: center; gap: 6px;">
+                    <span style="width: 12px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #0d9488, #14b8a6); display: inline-block;"></span>
+                    Jumlah Log
+                  </span>
+                </div>
+              </div>
+              <div id="workload-pic-bar-chart" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px;">
+                <!-- Populated dynamically via dashboard.js -->
+              </div>
+            </div>
+
+            <!-- Card Rekap Beban Kerja per PIC -->
+            <div class="table-card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+              <div style="padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: #0f172a;">
+                  <i data-lucide="bar-chart-3" style="width: 16px; height: 16px; color: #6d28d9;"></i>
+                  <span>Rekap Beban Kerja Tim (Per PIC)</span>
+                </div>
+                <span style="font-size: 11.5px; color: #64748b;">Klik baris PIC untuk memfilter tabel detail pekerjaan di bawah</span>
+              </div>
+              <div class="table-responsive" style="max-height: 290px; overflow-y: auto;">
+                <table class="data-table" style="width: 100%; border-collapse: collapse; margin: 0;">
+                  <thead>
+                    <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 2; border-bottom: 1px solid var(--border-color);">
+                      <th style="width: 45px; text-align: center; font-size: 11px; text-transform: uppercase;">No</th>
+                      <th style="font-size: 11px; text-transform: uppercase;">Nama PIC</th>
+                      <th style="width: 110px; text-align: center; font-size: 11px; text-transform: uppercase;">Jml Project</th>
+                      <th style="width: 110px; text-align: center; font-size: 11px; text-transform: uppercase;">Jml Log</th>
+                      <th style="width: 120px; text-align: center; font-size: 11px; text-transform: uppercase;">Sedang Berjalan</th>
+                      <th style="width: 120px; text-align: center; font-size: 11px; text-transform: uppercase;">Terjadwal</th>
+                      <th style="width: 100px; text-align: center; font-size: 11px; text-transform: uppercase;">Overdue</th>
+                      <th style="width: 100px; text-align: center; font-size: 11px; text-transform: uppercase;">Selesai</th>
+                      <th style="width: 140px; text-align: center; font-size: 11px; text-transform: uppercase;">Kapasitas Beban</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-workload-pic-summary-body">
+                    <!-- Populated dynamically via dashboard.js -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Card Tabel Detail Daftar Pekerjaan PIC (Project & Log) -->
+            <div class="table-card" style="padding: 0; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+              <div style="padding: 12px 18px; background: #f8fafc; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: #0f172a;">
+                  <i data-lucide="list-checks" style="width: 16px; height: 16px; color: #2563eb;"></i>
+                  <span>Daftar Pekerjaan PIC (Project & Log Kegiatan)</span>
+                </div>
+                <span class="badge badge-secondary" id="workload-detail-count-badge" style="font-size: 11px;">0 Pekerjaan</span>
+              </div>
+              <div class="table-responsive" style="max-height: 460px; overflow-y: auto;">
+                <table class="data-table" style="width: 100%; border-collapse: collapse; margin: 0;">
+                  <thead>
+                    <tr style="position: sticky; top: 0; background: #f1f5f9; z-index: 2; border-bottom: 1px solid var(--border-color);">
+                      <th style="width: 45px; text-align: center; font-size: 11px; text-transform: uppercase;">No</th>
+                      <th style="width: 170px; font-size: 11px; text-transform: uppercase;">Nama PIC</th>
+                      <th style="width: 120px; text-align: center; font-size: 11px; text-transform: uppercase;">Sumber</th>
+                      <th style="width: 220px; font-size: 11px; text-transform: uppercase;">Nama Project</th>
+                      <th style="font-size: 11px; text-transform: uppercase;">Task / Kegiatan</th>
+                      <th style="width: 170px; font-size: 11px; text-transform: uppercase;">Jadwal</th>
+                      <th style="width: 150px; text-align: center; font-size: 11px; text-transform: uppercase;">Status Pengerjaan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-workload-detail-body">
+                    <!-- Populated dynamically via dashboard.js -->
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -4699,7 +4906,7 @@
   <!-- Application Logic Modular Scripts -->
   <script src="js/modules/utils.js?v=20261118_1"></script>
   <script src="js/modules/auth.js?v=20261113_1"></script>
-  <script src="js/modules/dashboard.js?v=20261211_4"></script>
+  <script src="js/modules/dashboard.js?v=20261221_3"></script>
   <script src="js/modules/logs.js?v=20261211_2"></script>
   <script src="js/modules/quotations.js?v=20261116_2"></script>
   <script src="js/modules/orders.js?v=20261112_3"></script>

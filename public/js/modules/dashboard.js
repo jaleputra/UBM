@@ -225,19 +225,32 @@ async function loadDashboardData() {
     renderDashboardGanttChart();
     renderDashboardServiceTable();
 
-    // 6. Render Gantt Chart Project Berjalan & Log Kegiatan
+    // 6. Render Gantt Chart Project Berjalan, Log Kegiatan & Workload
     renderDashboardProjectGantt();
     if (typeof renderDashboardLogGantt === 'function') {
       renderDashboardLogGantt();
+    }
+    if (typeof updateWorkloadTabVisibility === 'function') {
+      updateWorkloadTabVisibility();
+    }
+    if (typeof renderDashboardWorkload === 'function') {
+      renderDashboardWorkload();
     }
 
     // 7. Terapkan segmen preferensi pengguna
     const savedSegment = localStorage.getItem('ubm_dashboard_segment') || 'ALL';
     setDashboardSegment(savedSegment);
 
-    // 8. Selalu default tab Project (Gantt Chart Berjalan) saat dashboard pertama kali dibuka
-    try { localStorage.removeItem('ubm_dashboard_active_tab'); } catch (e) {}
-    switchDashboardTab('project');
+    // 8. Pertahankan tab dashboard yang sedang dipilih (default: 'project')
+    let targetTab = state.dashboardActiveTab;
+    if (!targetTab) {
+      try { targetTab = localStorage.getItem('ubm_dashboard_active_tab'); } catch (e) {}
+    }
+    if (!targetTab) targetTab = 'project';
+    if (targetTab === 'workload' && typeof canAccessWorkloadTab === 'function' && !canAccessWorkloadTab()) {
+      targetTab = 'project';
+    }
+    switchDashboardTab(targetTab);
 
     if (window.lucide) lucide.createIcons();
   } catch (err) {
@@ -1062,18 +1075,25 @@ function openGanttDetailModal(orderOrProjId) {
 
 
 // =========================================================
-// DASHBOARD TAB NAVIGATION: PROJECT, LOG & RINGKASAN
+// DASHBOARD TAB NAVIGATION: PROJECT, LOG, WORKLOAD & RINGKASAN
 // =========================================================
 function switchDashboardTab(tabName) {
+  if (tabName === 'workload' && typeof canAccessWorkloadTab === 'function' && !canAccessWorkloadTab()) {
+    tabName = 'project';
+  }
   state.dashboardActiveTab = tabName;
+  try { localStorage.setItem('ubm_dashboard_active_tab', tabName); } catch (e) {}
+
   const btnRingkasan = document.getElementById('tab-btn-dashboard-ringkasan');
   const btnProject = document.getElementById('tab-btn-dashboard-project');
   const btnLog = document.getElementById('tab-btn-dashboard-log');
+  const btnWorkload = document.getElementById('tab-btn-dashboard-workload');
   const contentRingkasan = document.getElementById('dashboard-tab-content-ringkasan');
   const contentProject = document.getElementById('dashboard-tab-content-project');
   const contentLog = document.getElementById('dashboard-tab-content-log');
+  const contentWorkload = document.getElementById('dashboard-tab-content-workload');
 
-  const allBtns = [btnProject, btnLog, btnRingkasan];
+  const allBtns = [btnProject, btnLog, btnWorkload, btnRingkasan];
   allBtns.forEach(btn => {
     if (!btn) return;
     btn.classList.remove('active');
@@ -1084,6 +1104,7 @@ function switchDashboardTab(tabName) {
 
   if (contentProject) contentProject.style.display = 'none';
   if (contentLog) contentLog.style.display = 'none';
+  if (contentWorkload) contentWorkload.style.display = 'none';
   if (contentRingkasan) contentRingkasan.style.display = 'none';
 
   if (tabName === 'project') {
@@ -1108,6 +1129,17 @@ function switchDashboardTab(tabName) {
       renderDashboardLogGantt();
     }
     setTimeout(scrollLogGanttToToday, 100);
+  } else if (tabName === 'workload') {
+    if (btnWorkload) {
+      btnWorkload.classList.add('active');
+      btnWorkload.style.background = '#ffffff';
+      btnWorkload.style.color = '#6d28d9';
+      btnWorkload.style.boxShadow = '0 1px 3px rgba(0,0,0,0.12)';
+    }
+    if (contentWorkload) contentWorkload.style.display = 'block';
+    if (typeof renderDashboardWorkload === 'function') {
+      renderDashboardWorkload();
+    }
   } else {
     if (btnRingkasan) {
       btnRingkasan.classList.add('active');
@@ -3023,5 +3055,598 @@ function openTodayLogActivitiesModal() {
   if (window.lucide) lucide.createIcons();
 }
 window.openTodayLogActivitiesModal = openTodayLogActivitiesModal;
+
+// =========================================================
+// WORKLOAD TIM & PIC (TAB WORKLOAD DI HALAMAN DASHBOARD)
+// =========================================================
+function isUserMatchNameOrEmail(candidate, user) {
+  if (!candidate || !user) return false;
+  const c = String(candidate).trim().toLowerCase();
+  if (!c || c === 'belum diassign' || c === '-') return false;
+  const uName = (user.name || '').trim().toLowerCase();
+  const uEmail = (user.email || '').trim().toLowerCase();
+  if (uEmail && (c === uEmail || c.includes(uEmail) || uEmail.includes(c))) return true;
+  if (uName && (c === uName || (uName.length > 2 && c.includes(uName)) || (c.length > 2 && uName.includes(c)))) return true;
+  return false;
+}
+
+function isAcademicDegreeToken(token) {
+  const t = String(token || '').trim();
+  if (!t || t.length > 24) return false;
+  // Gelar dengan titik (misal: M.Kom., S.T., S.Kom., M.T., A.Md.T., Ph.D., S.Tr.Kom., M.Sc., S.Pd.I., Drs., Dr.)
+  if (/^(?:[A-Za-z]{1,4}\.){1,5}[A-Za-z]{0,4}\.?$/.test(t) && t.includes('.')) {
+    return true;
+  }
+  // Gelar umum tanpa titik (misal: SE, ST, MT, MM, SH, SS, SP, SKM, SKom, MKom, SPd, MPd, SSi, MSi, SAk, MAk, MBA, MSc, BSc, PhD, BEng, MEng, AMd, Akt, Apt, Ns, Gr, Psikolog)
+  if (/^(?:SE|ST|MT|MM|SH|SS|SP|SKM|SKom|MKom|SPd|MPd|SSi|MSi|SAk|MAk|SSos|MSos|SIKom|MIKom|STrT|STrKom|MBA|MSc|BSc|PhD|BEng|MEng|AMd|Akt|Apt|Ns|Gr|Psikolog)$/i.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+function splitPicNames(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map(p => (typeof p === 'string' ? p.trim() : (p?.name || '').trim())).filter(Boolean);
+  }
+  const str = String(raw).trim();
+  if (!str) return [];
+
+  // Jika cocok persis dengan nama user yang terdaftar di state.users, jangan di-split
+  const knownUsers = (typeof state !== 'undefined' && Array.isArray(state.users)) ? state.users : [];
+  const lowerStr = str.toLowerCase();
+  if (knownUsers.some(u => u && u.name && u.name.trim().toLowerCase() === lowerStr)) {
+    return [str];
+  }
+
+  const parts = str.split(',').map(s => s.trim()).filter(Boolean);
+  const result = [];
+  parts.forEach(part => {
+    if (result.length > 0 && isAcademicDegreeToken(part)) {
+      // Gabungkan gelar di belakang nama ke entri nama sebelumnya
+      result[result.length - 1] = `${result[result.length - 1]}, ${part}`;
+    } else {
+      result.push(part);
+    }
+  });
+  return result;
+}
+window.splitPicNames = splitPicNames;
+
+function getProjectAllMemberNames(proj) {
+  const names = new Set();
+  if (!proj) return names;
+  if (proj.projectLead && proj.projectLead !== 'Belum diassign') {
+    names.add(String(proj.projectLead).trim());
+  }
+  if (Array.isArray(proj.team)) {
+    proj.team.forEach(m => {
+      const n = typeof m === 'string' ? m.trim() : (m?.name || '').trim();
+      if (n) names.add(n);
+    });
+  }
+  const tasks = (Array.isArray(proj.tasks) && proj.tasks.length > 0)
+    ? proj.tasks
+    : (Array.isArray(proj.milestones) ? proj.milestones : []);
+  tasks.forEach(ms => {
+    if (!ms) return;
+    const pics = splitPicNames(Array.isArray(ms.pics) && ms.pics.length > 0 ? ms.pics : ms.pic);
+    pics.forEach(p => names.add(p));
+  });
+  return names;
+}
+
+function getWorkloadAccessContext() {
+  const activeUser = typeof getAuthUser === 'function' ? getAuthUser() : null;
+  const roleName = typeof getNormalizedRole === 'function' ? getNormalizedRole(activeUser) : (activeUser?.role || 'Member');
+  const isAdmin = roleName === 'Administrator';
+  const projects = Array.isArray(state.projects) ? state.projects : [];
+  const logs = Array.isArray(state.activity_logs) ? state.activity_logs : [];
+
+  if (!activeUser) {
+    return { activeUser: null, isAdmin: false, isPic: false, allowedProjectIds: new Set(), allowedTeamNames: new Set() };
+  }
+
+  if (isAdmin) {
+    return { activeUser, isAdmin: true, isPic: true, allowedProjectIds: null, allowedTeamNames: null };
+  }
+
+  // Cek project mana saja yang melibatkan user sebagai Lead / Team / Task PIC
+  const allowedProjectIds = new Set();
+  const allowedTeamNames = new Set();
+  if (activeUser.name) allowedTeamNames.add(activeUser.name.trim().toLowerCase());
+  if (activeUser.email) allowedTeamNames.add(activeUser.email.trim().toLowerCase());
+
+  let isPic = false;
+  projects.forEach(p => {
+    const memberNames = getProjectAllMemberNames(p);
+    let userInProj = false;
+    memberNames.forEach(n => {
+      if (isUserMatchNameOrEmail(n, activeUser)) userInProj = true;
+    });
+    if (userInProj) {
+      isPic = true;
+      if (p.id) allowedProjectIds.add(p.id);
+      if (p.orderId) allowedProjectIds.add(p.orderId);
+      memberNames.forEach(n => allowedTeamNames.add(n.toLowerCase()));
+    }
+  });
+
+  // Cek apakah user menjadi PIC di activity_logs
+  logs.forEach(l => {
+    const pics = splitPicNames(l.pic);
+    if (pics.some(n => isUserMatchNameOrEmail(n, activeUser))) {
+      isPic = true;
+    }
+  });
+
+  return { activeUser, isAdmin: false, isPic, allowedProjectIds, allowedTeamNames };
+}
+
+function canAccessWorkloadTab() {
+  const ctx = getWorkloadAccessContext();
+  return Boolean(ctx.isAdmin || ctx.isPic);
+}
+window.canAccessWorkloadTab = canAccessWorkloadTab;
+
+function updateWorkloadTabVisibility() {
+  const btn = document.getElementById('tab-btn-dashboard-workload');
+  if (!btn) return;
+  const allowed = canAccessWorkloadTab();
+  btn.style.display = allowed ? 'inline-flex' : 'none';
+}
+window.updateWorkloadTabVisibility = updateWorkloadTabVisibility;
+
+function normalizeWorkloadStatus(rawStatus, dueDateStr) {
+  const todayStr = getLocalTodayYMD();
+  const s = String(rawStatus || '').trim();
+  const lower = s.toLowerCase();
+  if (lower === 'completed' || lower === 'selesai' || lower === 'done') {
+    return 'Selesai';
+  }
+  const cleanDue = dueDateStr && dueDateStr !== '-' ? String(dueDateStr).slice(0, 10) : '';
+  if (lower === 'overdue' || (cleanDue && cleanDue < todayStr)) {
+    return 'Overdue';
+  }
+  if (lower === 'in progress' || lower === 'sedang berjalan' || lower === 'progress') {
+    return 'Sedang Berjalan';
+  }
+  return 'Terjadwal / Pending';
+}
+
+function collectWorkloadEntries() {
+  const ctx = getWorkloadAccessContext();
+  if (!ctx.isAdmin && !ctx.isPic) return [];
+
+  const projects = Array.isArray(state.projects) ? state.projects : [];
+  const logs = Array.isArray(state.activity_logs) ? state.activity_logs : [];
+  const entries = [];
+
+  // 1. Ambil beban kerja dari Project & Task
+  projects.forEach(p => {
+    if (!ctx.isAdmin) {
+      const inAllowed = (p.id && ctx.allowedProjectIds.has(p.id)) || (p.orderId && ctx.allowedProjectIds.has(p.orderId));
+      if (!inAllowed) return;
+    }
+
+    const projName = p.projectName || p.customerName || p.id || 'Project UBM';
+    const tasks = (Array.isArray(p.tasks) && p.tasks.length > 0)
+      ? p.tasks
+      : (Array.isArray(p.milestones) ? p.milestones : []);
+    const validTasks = tasks.filter(t => t && (t.title || t.name));
+
+    if (validTasks.length > 0) {
+      validTasks.forEach(ms => {
+        let pics = splitPicNames(Array.isArray(ms.pics) && ms.pics.length > 0 ? ms.pics : ms.pic);
+        if (pics.length === 0 && p.projectLead && p.projectLead !== 'Belum diassign') {
+          pics = [p.projectLead.trim()];
+        }
+        if (pics.length === 0) pics = ['Belum diassign'];
+
+        const start = (ms.startDate || p.startDate || '').slice(0, 10);
+        const end = (ms.dueDate || p.dueDate || start).slice(0, 10);
+        const normStatus = normalizeWorkloadStatus(ms.status, end);
+
+        pics.forEach(picName => {
+          entries.push({
+            picName,
+            source: 'Project',
+            sourceId: p.id,
+            taskId: ms.id || '',
+            projectName: projName,
+            taskName: ms.title || ms.name || 'Tahapan Task',
+            startDate: start,
+            endDate: end,
+            rawStatus: ms.status || 'Pending',
+            status: normStatus
+          });
+        });
+      });
+    } else {
+      // Project belum punya rincian task -> tetap hitung beban Project Lead / Team
+      const pics = new Set();
+      if (p.projectLead && p.projectLead !== 'Belum diassign') pics.add(p.projectLead.trim());
+      if (Array.isArray(p.team)) {
+        p.team.forEach(m => {
+          const n = typeof m === 'string' ? m.trim() : (m?.name || '').trim();
+          if (n) pics.add(n);
+        });
+      }
+      if (pics.size === 0) pics.add('Belum diassign');
+
+      const start = (p.startDate || '').slice(0, 10);
+      const end = (p.dueDate || p.endDate || start).slice(0, 10);
+      const normStatus = normalizeWorkloadStatus(p.status, end);
+
+      pics.forEach(picName => {
+        entries.push({
+          picName,
+          source: 'Project',
+          sourceId: p.id,
+          taskId: '',
+          projectName: projName,
+          taskName: `Penanggung Jawab Project (${p.status || 'Planning'})`,
+          startDate: start,
+          endDate: end,
+          rawStatus: p.status || 'Planning',
+          status: normStatus
+        });
+      });
+    }
+  });
+
+  // 2. Ambil beban kerja dari Log Kegiatan
+  const allowedProjectNamesLower = new Set(
+    projects
+      .filter(p => ctx.isAdmin || (p.id && ctx.allowedProjectIds.has(p.id)) || (p.orderId && ctx.allowedProjectIds.has(p.orderId)))
+      .map(p => String(p.projectName || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  logs.forEach(l => {
+    const pics = splitPicNames(l.pic);
+    const effectivePics = pics.length > 0 ? pics : ['Tim UBM'];
+    const logProjLower = String(l.projectName || '').trim().toLowerCase();
+
+    if (!ctx.isAdmin) {
+      const picMatchesTeam = effectivePics.some(n => {
+        const nl = n.toLowerCase();
+        if (ctx.allowedTeamNames.has(nl)) return true;
+        return Array.from(ctx.allowedTeamNames).some(tn => (tn.length > 2 && nl.includes(tn)) || (nl.length > 2 && tn.includes(nl)));
+      });
+      const projMatchesAllowed = logProjLower && allowedProjectNamesLower.has(logProjLower);
+      if (!picMatchesTeam && !projMatchesAllowed) return;
+    }
+
+    const start = (l.startDate || l.startTime || '').slice(0, 10);
+    const end = (l.endDate || l.endTime || start).slice(0, 10);
+    const normStatus = normalizeWorkloadStatus(l.status, end);
+
+    effectivePics.forEach(picName => {
+      entries.push({
+        picName,
+        source: 'Log',
+        sourceId: l.id,
+        taskId: l.id,
+        projectName: (l.projectName || '').trim() || 'Kegiatan Operasional UBM',
+        taskName: (l.task || '').trim() || 'Kegiatan Log',
+        startDate: start,
+        endDate: end,
+        rawStatus: l.status || 'Sedang Berjalan',
+        status: normStatus
+      });
+    });
+  });
+
+  return entries;
+}
+
+function selectWorkloadPicFilter(picName) {
+  const picSelect = document.getElementById('workload-pic-filter');
+  if (picSelect) {
+    picSelect.value = picName;
+  }
+  renderDashboardWorkload();
+}
+window.selectWorkloadPicFilter = selectWorkloadPicFilter;
+
+function resetDashboardWorkloadFilters() {
+  const searchEl = document.getElementById('workload-search-input');
+  const picEl = document.getElementById('workload-pic-filter');
+  const statusEl = document.getElementById('workload-status-filter');
+  const sourceEl = document.getElementById('workload-source-filter');
+  if (searchEl) searchEl.value = '';
+  if (picEl) picEl.value = 'ALL';
+  if (statusEl) statusEl.value = 'ALL';
+  if (sourceEl) sourceEl.value = 'ALL';
+  renderDashboardWorkload();
+}
+window.resetDashboardWorkloadFilters = resetDashboardWorkloadFilters;
+
+function renderDashboardWorkload() {
+  updateWorkloadTabVisibility();
+  const ctx = getWorkloadAccessContext();
+  const allEntries = collectWorkloadEntries();
+
+  // Populate PIC filter dropdown (preserve selection)
+  const picSelect = document.getElementById('workload-pic-filter');
+  const uniquePics = Array.from(new Set(allEntries.map(e => e.picName).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b, 'id'));
+
+  if (picSelect) {
+    const prevVal = picSelect.value || 'ALL';
+    picSelect.innerHTML = `<option value="ALL">Semua PIC (${uniquePics.length})</option>` +
+      uniquePics.map(name => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`).join('');
+    if (prevVal === 'ALL' || uniquePics.includes(prevVal)) {
+      picSelect.value = prevVal;
+    } else {
+      picSelect.value = 'ALL';
+    }
+  }
+
+  // Update tab badge (jumlah pekerjaan aktif = belum selesai)
+  const activeAllCount = allEntries.filter(e => e.status !== 'Selesai').length;
+  const badgeTab = document.getElementById('badge-dashboard-workload-count');
+  if (badgeTab) badgeTab.textContent = activeAllCount;
+
+  // Read filters
+  const searchQuery = (document.getElementById('workload-search-input')?.value || '').trim().toLowerCase();
+  const picFilter = document.getElementById('workload-pic-filter')?.value || 'ALL';
+  const statusFilter = document.getElementById('workload-status-filter')?.value || 'ALL';
+  const sourceFilter = document.getElementById('workload-source-filter')?.value || 'ALL';
+
+  let filtered = allEntries;
+  if (picFilter !== 'ALL') {
+    filtered = filtered.filter(e => e.picName === picFilter);
+  }
+  if (statusFilter !== 'ALL') {
+    filtered = filtered.filter(e => e.status === statusFilter);
+  }
+  if (sourceFilter !== 'ALL') {
+    filtered = filtered.filter(e => e.source === sourceFilter);
+  }
+  if (searchQuery) {
+    filtered = filtered.filter(e =>
+      e.picName.toLowerCase().includes(searchQuery) ||
+      e.projectName.toLowerCase().includes(searchQuery) ||
+      e.taskName.toLowerCase().includes(searchQuery) ||
+      e.status.toLowerCase().includes(searchQuery) ||
+      e.source.toLowerCase().includes(searchQuery)
+    );
+  }
+
+  // KPI Cards (berdasarkan hasil filter aktif)
+  const filteredPics = new Set(filtered.map(e => e.picName));
+  const projCount = filtered.filter(e => e.source === 'Project').length;
+  const logCount = filtered.filter(e => e.source === 'Log').length;
+  const activeCount = filtered.filter(e => e.status === 'Sedang Berjalan' || e.status === 'Terjadwal / Pending' || e.status === 'Overdue').length;
+  const overdueCount = filtered.filter(e => e.status === 'Overdue').length;
+  const completedCount = filtered.filter(e => e.status === 'Selesai').length;
+  const compPct = filtered.length > 0 ? Math.round((completedCount / filtered.length) * 100) : 0;
+
+  const elPicCount = document.getElementById('kpi-workload-pic-count');
+  const elScope = document.getElementById('kpi-workload-scope-label');
+  const elTotal = document.getElementById('kpi-workload-total-items');
+  const elSrcBreak = document.getElementById('kpi-workload-source-breakdown');
+  const elActive = document.getElementById('kpi-workload-active-items');
+  const elOverdueSub = document.getElementById('kpi-workload-overdue-sub');
+  const elComp = document.getElementById('kpi-workload-completed-items');
+  const elCompPct = document.getElementById('kpi-workload-completed-percent');
+  const elSummaryBadge = document.getElementById('workload-result-summary-badge');
+  const elDetailBadge = document.getElementById('workload-detail-count-badge');
+
+  if (elPicCount) elPicCount.textContent = `${filteredPics.size} PIC`;
+  if (elScope) elScope.textContent = ctx.isAdmin ? 'Semua Tim (Administrator)' : `Tim & Tugas ${ctx.activeUser?.name || 'PIC'}`;
+  if (elTotal) elTotal.textContent = `${filtered.length} Pekerjaan`;
+  if (elSrcBreak) elSrcBreak.textContent = `${projCount} Project • ${logCount} Log`;
+  if (elActive) elActive.textContent = `${activeCount} Aktif`;
+  if (elOverdueSub) elOverdueSub.textContent = overdueCount > 0 ? `${overdueCount} Overdue` : 'Tidak ada overdue';
+  if (elComp) elComp.textContent = `${completedCount} Selesai`;
+  if (elCompPct) elCompPct.textContent = `${compPct}% Tuntas`;
+  if (elSummaryBadge) elSummaryBadge.textContent = `Menampilkan ${filtered.length} pekerjaan dari ${filteredPics.size} PIC`;
+  if (elDetailBadge) elDetailBadge.textContent = `${filtered.length} Pekerjaan`;
+
+  // 1. Hitung Rekap Beban Kerja per PIC (untuk Grafik & Tabel Rekap)
+  const picMap = new Map();
+  filtered.forEach(e => {
+    if (!picMap.has(e.picName)) {
+      picMap.set(e.picName, {
+        picName: e.picName,
+        projectIds: new Set(),
+        logIds: new Set(),
+        inProgress: 0,
+        scheduled: 0,
+        overdue: 0,
+        completed: 0
+      });
+    }
+    const rec = picMap.get(e.picName);
+    if (e.source === 'Project') rec.projectIds.add(e.sourceId);
+    else rec.logIds.add(e.sourceId);
+
+    if (e.status === 'Sedang Berjalan') rec.inProgress++;
+    else if (e.status === 'Terjadwal / Pending') rec.scheduled++;
+    else if (e.status === 'Overdue') rec.overdue++;
+    else if (e.status === 'Selesai') rec.completed++;
+  });
+
+  const summaryRows = Array.from(picMap.values()).sort((a, b) => {
+    const aActive = a.inProgress + a.scheduled + a.overdue;
+    const bActive = b.inProgress + b.scheduled + b.overdue;
+    if (bActive !== aActive) return bActive - aActive;
+    return a.picName.localeCompare(b.picName, 'id');
+  });
+
+  // 1A. Render Grafik Jumlah Project & Log per Nama PIC
+  const chartContainer = document.getElementById('workload-pic-bar-chart');
+  if (chartContainer) {
+    if (summaryRows.length === 0) {
+      chartContainer.innerHTML = `
+        <div style="text-align: center; padding: 28px 16px; color: #94a3b8; font-size: 12.5px;">
+          Tidak ada data grafik yang sesuai dengan filter pencarian.
+        </div>
+      `;
+    } else {
+      const maxBarVal = Math.max(1, ...summaryRows.map(r => Math.max(r.projectIds.size, r.logIds.size)));
+      chartContainer.innerHTML = summaryRows.map(rec => {
+        const pCount = rec.projectIds.size;
+        const lCount = rec.logIds.size;
+        const totalItems = pCount + lCount;
+        const pPct = pCount > 0 ? Math.max(4, Math.round((pCount / maxBarVal) * 100)) : 0;
+        const lPct = lCount > 0 ? Math.max(4, Math.round((lCount / maxBarVal) * 100)) : 0;
+        const isSelected = picFilter === rec.picName;
+
+        return `
+          <div onclick="selectWorkloadPicFilter('${escapeAttr(isSelected ? 'ALL' : rec.picName)}')"
+               title="Klik untuk filter pekerjaan ${escapeAttr(rec.picName)}"
+               style="display: grid; grid-template-columns: 230px 1fr 78px; gap: 12px; align-items: center; padding: 8px 12px; border-radius: 8px; border: 1px solid ${isSelected ? '#c4b5fd' : '#f1f5f9'}; background: ${isSelected ? '#f5f3ff' : '#f8fafc'}; cursor: pointer; transition: all 0.15s ease;">
+            <!-- Nama PIC -->
+            <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+              <div style="width: 26px; height: 26px; border-radius: 50%; background: #4f46e5; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0;">
+                ${getPicAvatar(rec.picName)}
+              </div>
+              <span style="font-size: 12px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeAttr(rec.picName)}">
+                ${escapeHtml(rec.picName)}
+              </span>
+            </div>
+
+            <!-- Dual Bars: Project & Log -->
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="flex: 1; height: 14px; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div style="width: ${pPct}%; height: 100%; background: linear-gradient(90deg, #4f46e5, #6366f1); border-radius: 99px; transition: width 0.3s ease;"></div>
+                </div>
+                <span style="width: 68px; font-size: 11px; font-weight: 700; color: #4338ca; text-align: right; white-space: nowrap;">${pCount} Project</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="flex: 1; height: 14px; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div style="width: ${lPct}%; height: 100%; background: linear-gradient(90deg, #0d9488, #14b8a6); border-radius: 99px; transition: width 0.3s ease;"></div>
+                </div>
+                <span style="width: 68px; font-size: 11px; font-weight: 700; color: #0f766e; text-align: right; white-space: nowrap;">${lCount} Log</span>
+              </div>
+            </div>
+
+            <!-- Total Pill -->
+            <div style="text-align: right;">
+              <span class="badge" style="background: #ffffff; color: #1e293b; border: 1px solid #cbd5e1; font-size: 11px; font-weight: 700; padding: 3px 8px;">
+                ${totalItems} Total
+              </span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // 1B. Render Rekap Beban Kerja per PIC
+  const summaryTbody = document.getElementById('table-workload-pic-summary-body');
+  if (summaryTbody) {
+
+    if (summaryRows.length === 0) {
+      summaryTbody.innerHTML = `
+        <tr>
+          <td colspan="9" class="text-center text-muted" style="padding: 28px 16px;">
+            Tidak ada data PIC yang sesuai dengan filter pencarian.
+          </td>
+        </tr>
+      `;
+    } else {
+      summaryTbody.innerHTML = summaryRows.map((rec, idx) => {
+        const activeLoad = rec.inProgress + rec.scheduled + rec.overdue;
+        let loadBadge = '<span class="badge badge-success" style="font-size: 10.5px;">🟢 Ringan (Siap Tugas)</span>';
+        if (activeLoad >= 6 || rec.overdue >= 2) {
+          loadBadge = '<span class="badge badge-danger" style="font-size: 10.5px;">🔴 Padat</span>';
+        } else if (activeLoad >= 3) {
+          loadBadge = '<span class="badge badge-warning" style="font-size: 10.5px;">🟡 Normal</span>';
+        } else if (activeLoad === 0) {
+          loadBadge = '<span class="badge" style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-size: 10.5px;">✅ Tersedia</span>';
+        }
+
+        const isSelected = picFilter === rec.picName;
+        return `
+          <tr onclick="selectWorkloadPicFilter('${escapeAttr(isSelected ? 'ALL' : rec.picName)}')" style="cursor: pointer; ${isSelected ? 'background: #ede9fe;' : ''}" title="Klik untuk filter detail pekerjaan ${escapeAttr(rec.picName)}">
+            <td style="text-align: center; font-size: 11.5px; color: #64748b; font-weight: 600;">${idx + 1}</td>
+            <td>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <div style="width: 26px; height: 26px; border-radius: 50%; background: #6d28d9; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0;">
+                  ${getPicAvatar(rec.picName)}
+                </div>
+                <span style="font-weight: 700; color: #0f172a; font-size: 12.5px;">${escapeHtml(rec.picName)}</span>
+              </div>
+            </td>
+            <td style="text-align: center; font-weight: 700; color: #4f46e5;">${rec.projectIds.size}</td>
+            <td style="text-align: center; font-weight: 700; color: #0f766e;">${rec.logIds.size}</td>
+            <td style="text-align: center;"><span class="badge badge-info" style="font-size: 11px;">${rec.inProgress}</span></td>
+            <td style="text-align: center;"><span class="badge badge-warning" style="font-size: 11px;">${rec.scheduled}</span></td>
+            <td style="text-align: center;"><span class="badge ${rec.overdue > 0 ? 'badge-danger' : 'badge-secondary'}" style="font-size: 11px;">${rec.overdue}</span></td>
+            <td style="text-align: center;"><span class="badge badge-success" style="font-size: 11px;">${rec.completed}</span></td>
+            <td style="text-align: center;">${loadBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  // 2. Render Tabel Detail Daftar Pekerjaan PIC
+  const detailTbody = document.getElementById('table-workload-detail-body');
+  if (detailTbody) {
+    if (filtered.length === 0) {
+      detailTbody.innerHTML = `
+        <tr>
+          <td colspan="7" class="text-center text-muted" style="padding: 34px 16px;">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 6px;">
+              <i data-lucide="search-x" style="width: 30px; height: 30px; color: #94a3b8;"></i>
+              <div style="font-weight: 700; color: #475569; font-size: 13px;">Tidak Ada Pekerjaan Ditemukan</div>
+              <div style="font-size: 11.5px; color: #94a3b8;">Ubah kata kunci pencarian atau filter nama PIC & status pengerjaan.</div>
+            </div>
+          </td>
+        </tr>
+      `;
+    } else {
+      detailTbody.innerHTML = filtered.map((item, idx) => {
+        let statusBadge = '<span class="badge badge-warning" style="font-size: 11px;">🟡 Terjadwal / Pending</span>';
+        if (item.status === 'Selesai') {
+          statusBadge = '<span class="badge badge-success" style="font-size: 11px;">🟢 Selesai</span>';
+        } else if (item.status === 'Overdue') {
+          statusBadge = '<span class="badge badge-danger" style="font-size: 11px;">🔴 Overdue</span>';
+        } else if (item.status === 'Sedang Berjalan') {
+          statusBadge = '<span class="badge badge-info" style="font-size: 11px;">🔵 Sedang Berjalan</span>';
+        }
+
+        const sourceBadge = item.source === 'Project'
+          ? '<span class="badge" style="background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; font-size: 10.5px; font-weight: 700;">📦 Project</span>'
+          : '<span class="badge" style="background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; font-size: 10.5px; font-weight: 700;">📋 Log</span>';
+
+        const clickHandler = item.source === 'Project'
+          ? `openGanttMilestoneDetail('${escapeAttr(item.sourceId)}', '${escapeAttr(item.taskId)}')`
+          : `openDashboardLogDetail('${escapeAttr(item.sourceId)}')`;
+
+        return `
+          <tr onclick="${clickHandler}" style="cursor: pointer; transition: background-color 0.15s ease;" title="Klik untuk membuka detail & laporan pekerjaan">
+            <td style="text-align: center; font-size: 11.5px; color: #64748b; font-weight: 600;">${idx + 1}</td>
+            <td>
+              <div style="display: flex; align-items: center; gap: 7px;">
+                <div style="width: 24px; height: 24px; border-radius: 50%; background: ${item.source === 'Project' ? '#4f46e5' : '#0d9488'}; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 9.5px; font-weight: 700; flex-shrink: 0;">
+                  ${getPicAvatar(item.picName)}
+                </div>
+                <span style="font-weight: 700; color: #0f172a; font-size: 12px;">${escapeHtml(item.picName)}</span>
+              </div>
+            </td>
+            <td style="text-align: center;">${sourceBadge}</td>
+            <td style="font-size: 12px; font-weight: 600; color: #1e293b;">${escapeHtml(item.projectName)}</td>
+            <td style="font-size: 12.5px; font-weight: 600; color: #0f172a;">${escapeHtml(item.taskName)}</td>
+            <td style="font-size: 11.5px; color: #475569; white-space: nowrap;">
+              ${formatGanttDate(item.startDate)} &rarr; ${formatGanttDate(item.endDate)}
+            </td>
+            <td style="text-align: center;">${statusBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  if (window.lucide) lucide.createIcons();
+}
+window.renderDashboardWorkload = renderDashboardWorkload;
 
 
